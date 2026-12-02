@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\KasirController;
+use App\Http\Controllers\SelfOrderController;
 use App\Http\Controllers\TransactionController;
 use App\Http\Controllers\PaymentCallbackController;
 use App\Http\Controllers\ReviewController;
@@ -12,6 +13,8 @@ use App\Http\Controllers\Admin\ProductController as AdminProductController;
 use App\Http\Controllers\Admin\InventoryController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\OrderController;
+use App\Http\Controllers\Kasir\DashboardController as KasirDashboardController;
+use App\Http\Controllers\Kasir\QrOrderController;
 
 // Rute Dinamis Halaman Utama
 Route::get('/', [ProductController::class, 'index']);
@@ -57,15 +60,35 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
     Route::put('/admin/pesanan/{id}/status', [OrderController::class, 'pesananUpdateStatus'])->name('admin.pesanan.updateStatus');
 });
 
-// RUTE KHUSUS KASIR
-Route::middleware(['auth', 'role:kasir'])->group(function () {
-    Route::get('/kasir/pos', [KasirController::class, 'index'])->name('kasir.pos');
-    Route::post('/kasir/proses', [KasirController::class, 'prosesPos'])->name('kasir.proses');
-    Route::get('/kasir/selesai/{id}', [KasirController::class, 'selesai'])->name('kasir.selesai');
-    Route::get('/kasir/cetak/{id}', [KasirController::class, 'cetakStruk'])->name('kasir.cetak');
+// RUTE KHUSUS KASIR (wajib login + role kasir)
+Route::middleware(['auth', 'role:kasir'])->prefix('kasir')->name('kasir.')->group(function () {
+    // Dashboard kasir (halaman utama setelah login)
+    Route::redirect('/', '/kasir/dashboard')->name('home');
+    Route::get('/dashboard', [KasirDashboardController::class, 'index'])->name('dashboard');
+    Route::get('/riwayat', [KasirDashboardController::class, 'riwayat'])->name('riwayat');
+
+    // Manajemen Pesanan QR Self-Ordering
+    Route::get('/pesanan-qr', [QrOrderController::class, 'index'])->name('qr.index');
+    Route::patch('/pesanan-qr/{id}/konfirmasi', [QrOrderController::class, 'confirm'])->name('qr.confirm');
+    Route::patch('/pesanan-qr/{id}/tolak', [QrOrderController::class, 'reject'])->name('qr.reject');
+    Route::patch('/pesanan-qr/{id}/status', [QrOrderController::class, 'updateStatus'])->name('qr.updateStatus');
+    Route::patch('/pesanan-qr/{id}/verifikasi-pembayaran', [QrOrderController::class, 'verifyPayment'])->name('qr.verifyPayment');
+
+    // Transaksi langsung kasir (POS)
+    Route::get('/pos', [KasirController::class, 'index'])->name('pos');
+    Route::post('/proses', [KasirController::class, 'prosesPos'])->name('proses');
+    Route::get('/selesai/{id}', [KasirController::class, 'selesai'])->name('selesai');
+    Route::get('/cetak/{id}', [KasirController::class, 'cetakStruk'])->name('cetak');
 });
 
-// RUTE TRANSAKSI & STATIS
+// RUTE PUBLIK: QR SELF-ORDERING PELANGGAN (Halaman Terpisah dari POS Kasir, Tanpa Login)
+Route::get('/order/status/{invoice}', [SelfOrderController::class, 'status'])->name('order.status');
+Route::get('/order/meja-01', [SelfOrderController::class, 'index'])->defaults('meja', 'meja-01')->name('order.meja01');
+Route::post('/order/meja-01', [SelfOrderController::class, 'store'])->defaults('meja', 'meja-01')->name('order.meja01.store')->middleware('throttle:15,1');
+Route::get('/order/{meja}', [SelfOrderController::class, 'index'])->where('meja', 'meja-[0-9]{1,3}')->name('order.table');
+Route::post('/order/{meja}', [SelfOrderController::class, 'store'])->where('meja', 'meja-[0-9]{1,3}')->name('order.table.store')->middleware('throttle:15,1');
+
+// RUTE PUBLIK: TRANSAKSI & STATIS
 Route::view('/about', 'about');
 Route::view('/checkout', 'checkout');
 Route::view('/custom-order', 'custom-order');

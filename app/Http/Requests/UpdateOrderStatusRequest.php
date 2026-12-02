@@ -14,7 +14,7 @@ class UpdateOrderStatusRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'order_status' => 'required|in:baru,diproses,dikirim,selesai',
+            'order_status' => 'required|in:baru,dikonfirmasi,diproses,siap_disajikan,dikirim,selesai,ditolak',
         ];
     }
 

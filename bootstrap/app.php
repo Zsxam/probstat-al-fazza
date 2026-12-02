@@ -11,6 +11,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
+        $middleware->trustProxies(at: '*');
         
         // 1. Kenalkan 'role' ke Laravel agar error-nya hilang
         $middleware->alias([
@@ -24,7 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
         
         // 3. Arahkan user yang sudah login sesuai jabatannya jika mencoba buka /login
         $middleware->redirectUsersTo(function () {
-            return auth()->user()->role === 'admin' ? '/admin/dashboard' : '/kasir/pos';
+            return auth()->user()->role === 'admin' ? '/admin/dashboard' : '/kasir/dashboard';
         });
         
     })

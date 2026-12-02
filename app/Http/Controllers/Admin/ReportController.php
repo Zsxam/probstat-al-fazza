@@ -62,6 +62,7 @@ class ReportController extends Controller
             foreach ($transaksi as $t) {
                 $orderTypeMap = [
                     'kasir' => 'Kasir (Offline)',
+                    'qr' => 'QR Self-Order',
                     'custom-order' => 'Custom Cake',
                     'online' => 'Web (Online)'
                 ];

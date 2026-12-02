@@ -34,6 +34,7 @@
                 <select name="jenis" class="border border-border-medium rounded w-full p-2">
                     <option value="">Semua Jenis</option>
                     <option value="online" {{ request('jenis') == 'online' ? 'selected' : '' }}>Online (Roti Biasa)</option>
+                    <option value="qr" {{ request('jenis') == 'qr' ? 'selected' : '' }}>QR Self-Order</option>
                     <option value="custom-order" {{ request('jenis') == 'custom-order' ? 'selected' : '' }}>Custom Cake</option>
                     <option value="kasir" {{ request('jenis') == 'kasir' ? 'selected' : '' }}>Kasir (Offline)</option>
                 </select>
@@ -118,10 +119,16 @@
                     <td class="py-3 px-4 border-b border-border-light align-middle">
                         @if($p->order_status == 'baru')
                             <span class="bg-red-500 text-white py-1 px-2 rounded text-xs">Pesanan Baru</span>
+                        @elseif($p->order_status == 'dikonfirmasi')
+                            <span class="bg-sky-600 text-white py-1 px-2 rounded text-xs">Dikonfirmasi</span>
                         @elseif($p->order_status == 'diproses')
                             <span class="bg-warning text-white py-1 px-2 rounded text-xs">Diproses/Dibuat</span>
+                        @elseif($p->order_status == 'siap_disajikan')
+                            <span class="bg-indigo-600 text-white py-1 px-2 rounded text-xs">Siap Disajikan</span>
                         @elseif($p->order_status == 'dikirim')
                             <span class="bg-blue-500 text-white py-1 px-2 rounded text-xs">Sedang Dikirim</span>
+                        @elseif($p->order_status == 'ditolak')
+                            <span class="bg-gray-700 text-white py-1 px-2 rounded text-xs">Ditolak</span>
                         @else
                             <span class="bg-success text-white py-1 px-2 rounded text-xs">Selesai</span>
                         @endif

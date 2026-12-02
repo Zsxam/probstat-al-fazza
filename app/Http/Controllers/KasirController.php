@@ -25,18 +25,21 @@ class KasirController extends Controller
 
     public function prosesPos(Request $request)
     {
-        // Validasi dasar input form kasir
+        // Validasi dasar input form kasir (khusus pembayaran non-tunai)
         $request->validate([
             'cart_data'      => 'required|string',
-            'payment_method' => 'required|string|in:Cash,QRIS,Transfer',
-            'amount_paid'    => 'required|numeric|min:0',
-            'change_amount'  => 'required|numeric|min:0',
+            'payment_method' => 'required|string|in:QRIS,Transfer',
         ]);
 
         $cartData = json_decode($request->cart_data, true);
 
         // Cek apakah JSON valid dan tidak kosong
         if (!is_array($cartData) || count($cartData) === 0) {
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'error' => 'Data keranjang tidak valid atau kosong. Silakan tambahkan produk terlebih dahulu.'
+                ], 422);
+            }
             return redirect()->back()->with('error', 'Data keranjang tidak valid atau kosong. Silakan tambahkan produk terlebih dahulu.');
         }
 
@@ -45,16 +48,14 @@ class KasirController extends Controller
             'customer_name' => 'Pelanggan Toko',
         ];
 
-        $paymentStatus = ($request->payment_method === 'Cash') ? 'success' : 'pending';
-
         $result = $this->checkoutService->processCheckout(
             $cartData,
             $customerData,
             'kasir',
             $request->payment_method,
-            $request->amount_paid,
-            $request->change_amount,
-            $paymentStatus
+            0,
+            0,
+            'pending'
         );
 
         // Request Midtrans
@@ -68,13 +69,12 @@ class KasirController extends Controller
             ]);
         }
 
-        // Request Cash
         if (!$result['success']) {
             return redirect()->back()->with('error', $result['message']);
         }
 
         return redirect()->route('kasir.selesai', $result['transaction']->id)
-                        ->with('success', 'Transaksi berhasil disimpan!'); 
+                        ->with('success', 'Transaksi berhasil disimpan!');
     }
 
     public function selesai($id)

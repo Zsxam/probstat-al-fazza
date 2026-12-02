@@ -148,6 +148,157 @@ class CheckoutService
         }
     }
 
+    public function processQrOrder(array $items, string $tableNumber, string $paymentMethod, ?string $customerName = null, ?string $notes = null): array
+    {
+        DB::beginTransaction();
+        try {
+            if (empty($items)) {
+                throw new Exception('Keranjang pesanan kosong!');
+            }
+
+            $invoice = 'QR-' . date('Ymd-His') . '-' . strtoupper(\Illuminate\Support\Str::random(3));
+            $serverGrandTotal = 0;
+            $validItems = [];
+
+            foreach ($items as $item) {
+                if (!isset($item['id'])) {
+                    throw new Exception('Format keranjang pesanan tidak valid.');
+                }
+
+                $product = Product::where('id', $item['id'])->lockForUpdate()->first();
+                if (!$product) {
+                    throw new Exception('Produk tidak ditemukan!');
+                }
+
+                $qty = (int) ($item['qty'] ?? $item['quantity'] ?? 1);
+                if ($qty < 1) {
+                    throw new Exception('Jumlah pesanan minimal 1 pcs.');
+                }
+
+                if ($product->stok < $qty) {
+                    throw new Exception('Stok ' . $product->nama . ' tidak mencukupi! Sisa stok: ' . $product->stok);
+                }
+
+                $subtotal = $product->harga * $qty;
+                $serverGrandTotal += $subtotal;
+
+                $validItems[] = [
+                    'product_id' => $product->id,
+                    'qty' => $qty,
+                    'price' => $product->harga,
+                    'subtotal' => $subtotal,
+                ];
+            }
+
+            $token = \Illuminate\Support\Str::random(32);
+            $finalCustomerName = trim((string) $customerName) !== '' ? trim((string) $customerName) : 'Pelanggan ' . $tableNumber;
+            $finalNotes = trim((string) $notes) !== '' ? trim((string) $notes) : '-';
+
+            $transaction = Transaction::create([
+                'invoice_number' => $invoice,
+                'user_id' => null,
+                'customer_name' => $finalCustomerName,
+                'table_number' => $tableNumber,
+                'delivery_address' => 'Makan di Tempat (' . $tableNumber . ')',
+                'notes' => $finalNotes,
+                'order_type' => 'qr',
+                'total_amount' => $serverGrandTotal,
+                'payment_status' => 'pending',
+                'order_status' => 'baru',
+                'payment_method' => $paymentMethod,
+                'amount_paid' => 0,
+                'change_amount' => 0,
+                'token' => $token,
+            ]);
+
+            foreach ($validItems as $vItem) {
+                TransactionDetail::create([
+                    'transaction_id' => $transaction->id,
+                    'product_id' => $vItem['product_id'],
+                    'qty' => $vItem['qty'],
+                    'price' => $vItem['price'],
+                    'subtotal' => $vItem['subtotal'],
+                ]);
+
+                $product = Product::find($vItem['product_id']);
+                $product->decrement('stok', $vItem['qty']);
+
+                InventoryLog::create([
+                    'product_id' => $product->id,
+                    'tipe' => 'keluar',
+                    'jumlah' => $vItem['qty'],
+                    'keterangan' => 'Pesanan QR ' . $tableNumber . ' (' . $invoice . ')',
+                ]);
+            }
+
+            $snapToken = null;
+            if ($paymentMethod !== 'Bayar di Kasir') {
+                $this->configureMidtrans();
+
+                $params = [
+                    'transaction_details' => [
+                        'order_id' => $invoice,
+                        'gross_amount' => (int) $serverGrandTotal,
+                    ],
+                    'customer_details' => [
+                        'first_name' => $finalCustomerName,
+                    ],
+                ];
+
+                $snapToken = Snap::getSnapToken($params);
+                $transaction->update(['snap_token' => $snapToken]);
+            }
+
+            DB::commit();
+
+            return [
+                'success' => true,
+                'transaction' => $transaction,
+                'snap_token' => $snapToken,
+                'invoice' => $invoice,
+                'token' => $token,
+            ];
+        } catch (Exception $e) {
+            DB::rollBack();
+            return [
+                'success' => false,
+                'message' => $e->getMessage(),
+            ];
+        }
+    }
+
+    public function rejectQrOrder(Transaction $transaction): void
+    {
+        DB::transaction(function () use ($transaction) {
+            $locked = Transaction::with('details')->lockForUpdate()->findOrFail($transaction->id);
+
+            if ($locked->order_status === 'ditolak') {
+                return;
+            }
+
+            foreach ($locked->details as $detail) {
+                $product = Product::where('id', $detail->product_id)->lockForUpdate()->first();
+                if ($product) {
+                    $product->increment('stok', $detail->qty);
+
+                    InventoryLog::create([
+                        'product_id' => $product->id,
+                        'tipe' => 'masuk',
+                        'jumlah' => $detail->qty,
+                        'keterangan' => 'Pengembalian Stok - Pesanan QR Ditolak (' . $locked->invoice_number . ')',
+                    ]);
+                }
+            }
+
+            $updateData = ['order_status' => 'ditolak'];
+            if ($locked->payment_status === 'pending') {
+                $updateData['payment_status'] = 'failed';
+            }
+
+            $locked->update($updateData);
+        });
+    }
+
     public function processCustomOrder($data, $invoice, $totalAmount)
     {
         DB::beginTransaction();

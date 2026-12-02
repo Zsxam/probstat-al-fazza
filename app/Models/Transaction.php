@@ -13,6 +13,7 @@ class Transaction extends Model
         'invoice_number',
         'user_id',
         'customer_name',
+        'table_number',
         'customer_email',
         'customer_phone', 
         'delivery_address',
