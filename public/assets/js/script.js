@@ -997,6 +997,8 @@ function payNow() {
     }
 
     let catatan = document.getElementById('catatan')?.value || "-";
+    let destLat = document.getElementById('destination_lat')?.value || null;
+    let destLng = document.getElementById('destination_lng')?.value || null;
 
     fetch("/checkout/process", {
         method: "POST",
@@ -1009,6 +1011,8 @@ function payNow() {
             customer_phone: noHp,
             delivery_address: alamat,
             delivery_date: tanggalKirim,
+            destination_lat: destLat ? parseFloat(destLat) : null,
+            destination_lng: destLng ? parseFloat(destLng) : null,
             notes: catatan 
         })
     })

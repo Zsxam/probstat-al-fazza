@@ -63,6 +63,7 @@ class ReportController extends Controller
                 $orderTypeMap = [
                     'kasir' => 'Kasir (Offline)',
                     'custom-order' => 'Custom Cake',
+                    'self-order' => 'Pesan Mandiri (Kiosk)',
                     'online' => 'Web (Online)'
                 ];
                 

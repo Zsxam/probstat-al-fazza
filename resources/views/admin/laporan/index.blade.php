@@ -84,6 +84,8 @@
                             <span class="text-purple-500 font-bold"><i class="fa-solid fa-cake-candles"></i> Custom Cake</span>
                             <br>
                             <span class="text-xm text-gray-500">{{ $t->custom_details }}</span>
+                        @elseif($t->order_type == 'self-order')
+                            <span class="text-teal-600 font-bold"><i class="fa-solid fa-tablet-screen-button"></i> Pesan Mandiri ({{ $t->queue_number ?? 'Kiosk' }})</span>
                         @else
                             <span class="text-blue-600 font-bold"><i class="fa-solid fa-globe"></i> Web (Online)</span>
                         @endif

@@ -1,0 +1,206 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Transaction;
+use App\Services\CheckoutService;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
+
+class TrackingController extends Controller
+{
+    // Default koordinat tujuan demo (sekitar UPI Cibiru / Bandung Timur) jika pelanggan tidak pin peta saat checkout
+    private const DEFAULT_DEST_LAT = -6.9398000;
+    private const DEFAULT_DEST_LNG = 107.7252000;
+
+    public function index(Request $request)
+    {
+        $query = trim((string) $request->query('invoice', ''));
+        $transaction = null;
+        $notFound = false;
+
+        if ($query !== '') {
+            $transaction = $this->findTransactionByCode($query);
+            if (!$transaction) {
+                $notFound = true;
+            }
+        }
+
+        $storeCoords = [
+            'lat' => CheckoutService::STORE_LAT,
+            'lng' => CheckoutService::STORE_LNG,
+            'name' => 'Al-Fazza Bakery',
+            'address' => 'Jl. Edelweis III No.16 blok J2',
+        ];
+
+        $trackingPayload = $transaction ? $this->formatTrackingPayload($transaction) : null;
+
+        return view('tracking.index', compact('query', 'transaction', 'notFound', 'storeCoords', 'trackingPayload'));
+    }
+
+    public function show($invoice)
+    {
+        return redirect()->route('tracking.index', ['invoice' => $invoice]);
+    }
+
+    public function apiStatus($invoice)
+    {
+        $transaction = $this->findTransactionByCode(trim((string) $invoice));
+
+        if (!$transaction) {
+            return response()->json([
+                'found' => false,
+                'message' => 'Pesanan dengan nomor tersebut tidak ditemukan.',
+            ], 404);
+        }
+
+        return response()->json($this->formatTrackingPayload($transaction));
+    }
+
+    private function findTransactionByCode(string $code): ?Transaction
+    {
+        $upper = strtoupper($code);
+
+        // 1. Cari berdasarkan nomor invoice (case-insensitive)
+        $tx = Transaction::with([
+            'details.product' => fn($q) => $q->withTrashed(),
+            'statusLogs',
+        ])
+        ->whereRaw('UPPER(invoice_number) = ?', [$upper])
+        ->first();
+
+        if ($tx) {
+            return $tx;
+        }
+
+        // 2. Fallback: Cari berdasarkan nomor antrean hari ini (contoh: A-001)
+        return Transaction::with([
+            'details.product' => fn($q) => $q->withTrashed(),
+            'statusLogs',
+        ])
+        ->whereDate('created_at', Carbon::today())
+        ->whereRaw('UPPER(queue_number) = ?', [$upper])
+        ->latest('id')
+        ->first();
+    }
+
+    private function formatTrackingPayload(Transaction $tx): array
+    {
+        $isDeliveryOrder = in_array($tx->order_type, ['online', 'custom-order']) && $tx->dining_option !== 'pickup';
+
+        $destLat = $tx->destination_lat ?? ($isDeliveryOrder ? self::DEFAULT_DEST_LAT : null);
+        $destLng = $tx->destination_lng ?? ($isDeliveryOrder ? self::DEFAULT_DEST_LNG : null);
+
+        $courierLat = $tx->courier_lat;
+        $courierLng = $tx->courier_lng;
+
+        if ($isDeliveryOrder && $tx->order_status === 'dikirim' && ($courierLat === null || $courierLng === null)) {
+            $courierLat = CheckoutService::STORE_LAT;
+            $courierLng = CheckoutService::STORE_LNG;
+        }
+
+        $distanceKm = null;
+        $dynamicEtaMinutes = null;
+        if ($courierLat !== null && $courierLng !== null && $destLat !== null && $destLng !== null) {
+            $distanceKm = round($this->calculateHaversineKm((float) $courierLat, (float) $courierLng, (float) $destLat, (float) $destLng), 2);
+            // Asumsi kecepatan rata-rata motor di kota ~22 km/jam + 3 menit waktu serah terima
+            $dynamicEtaMinutes = max(1, (int) ceil(($distanceKm / 22) * 60) + ($distanceKm > 0.1 ? 3 : 0));
+        }
+
+        $logs = $tx->statusLogs->map(function ($log) {
+            return [
+                'status' => $log->status,
+                'title' => $log->title,
+                'description' => $log->description,
+                'time' => $log->created_at ? $log->created_at->format('H:i') : '-',
+                'date' => $log->created_at ? $log->created_at->translatedFormat('d M Y') : '-',
+            ];
+        })->values()->all();
+
+        // Fallback log jika transaksi lama belum punya statusLogs
+        if (empty($logs)) {
+            $logs[] = [
+                'status' => $tx->order_status,
+                'title' => 'Pesanan Tercatat (' . strtoupper($tx->order_status) . ')',
+                'description' => 'Pesanan tercatat di sistem Al-Fazza Bakery.',
+                'time' => $tx->created_at ? $tx->created_at->format('H:i') : '-',
+                'date' => $tx->created_at ? $tx->created_at->translatedFormat('d M Y') : '-',
+            ];
+        }
+
+        $items = $tx->details->map(function ($detail) {
+            return [
+                'nama' => $detail->product->nama ?? 'Produk Dihapus',
+                'qty' => $detail->qty,
+                'subtotal' => $detail->subtotal,
+            ];
+        })->values()->all();
+
+        return [
+            'found' => true,
+            'invoice_number' => $tx->invoice_number,
+            'queue_number' => $tx->queue_number,
+            'order_type' => $tx->order_type,
+            'dining_option' => $tx->dining_option,
+            'table_number' => $tx->table_number,
+            'payment_status' => $tx->payment_status,
+            'payment_method' => $tx->payment_method,
+            'order_status' => $tx->order_status,
+            'is_sameday' => (bool) $tx->is_sameday,
+            'is_delivery_order' => $isDeliveryOrder,
+            'delivery_date' => $tx->delivery_date ? Carbon::parse($tx->delivery_date)->translatedFormat('d F Y') : null,
+            'delivery_address' => $tx->delivery_address,
+            'estimated_arrival' => $tx->estimated_arrival,
+            'customer_name' => $this->maskName($tx->customer_name),
+            'total_amount' => $tx->total_amount,
+            'custom_details' => $tx->custom_details,
+            'created_at' => $tx->created_at ? $tx->created_at->translatedFormat('d M Y, H:i') : '-',
+            'store' => [
+                'lat' => CheckoutService::STORE_LAT,
+                'lng' => CheckoutService::STORE_LNG,
+                'name' => 'Al-Fazza Bakery',
+                'address' => 'Jl. Edelweis III No.16 blok J2',
+            ],
+            'courier' => [
+                'name' => $tx->courier_name ?? 'Kurir Al-Fazza',
+                'phone' => $tx->courier_phone ?? '081221315946',
+                'lat' => $courierLat !== null ? (float) $courierLat : null,
+                'lng' => $courierLng !== null ? (float) $courierLng : null,
+                'updated_at' => $tx->courier_updated_at ? $tx->courier_updated_at->format('H:i:s') : null,
+            ],
+            'destination' => [
+                'lat' => $destLat !== null ? (float) $destLat : null,
+                'lng' => $destLng !== null ? (float) $destLng : null,
+                'has_exact_pin' => $tx->destination_lat !== null && $tx->destination_lng !== null,
+            ],
+            'distance_km' => $distanceKm,
+            'dynamic_eta_minutes' => $dynamicEtaMinutes,
+            'logs' => $logs,
+            'items' => $items,
+        ];
+    }
+
+    private function maskName(?string $name): string
+    {
+        if (!$name) return 'Pelanggan';
+        $parts = explode(' ', trim($name));
+        return collect($parts)->map(function ($word) {
+            $len = mb_strlen($word);
+            if ($len <= 2) return $word;
+            return mb_substr($word, 0, 2) . str_repeat('*', max(1, $len - 3)) . mb_substr($word, -1);
+        })->implode(' ');
+    }
+
+    private function calculateHaversineKm(float $lat1, float $lon1, float $lat2, float $lon2): float
+    {
+        $earthRadius = 6371;
+        $dLat = deg2rad($lat2 - $lat1);
+        $dLon = deg2rad($lon2 - $lon1);
+        $a = sin($dLat / 2) * sin($dLat / 2)
+            + cos(deg2rad($lat1)) * cos(deg2rad($lat2))
+            * sin($dLon / 2) * sin($dLon / 2);
+        $c = 2 * atan2(sqrt($a), sqrt(1 - $a));
+        return $earthRadius * $c;
+    }
+}
+

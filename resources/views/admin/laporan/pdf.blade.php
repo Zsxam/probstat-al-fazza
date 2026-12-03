@@ -40,6 +40,8 @@
                         Kasir (Offline)
                     @elseif($t->order_type == 'custom-order')
                         Custom Cake
+                    @elseif($t->order_type == 'self-order')
+                        Pesan Mandiri ({{ $t->queue_number ?? 'Kiosk' }})
                     @else
                         Web (Online)
                     @endif

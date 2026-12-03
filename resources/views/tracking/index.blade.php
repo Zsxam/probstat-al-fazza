@@ -1,0 +1,435 @@
+@extends('layouts.main')
+
+@section('content')
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+<div class="max-w-5xl my-10 mx-auto px-5">
+    <!-- Header & Search Box -->
+    <div class="bg-white rounded-2xl p-6 md:p-8 shadow-[0_4px_20px_rgba(166,124,82,0.1)] border border-border-cream mb-8">
+        <div class="text-center mb-6">
+            <span class="inline-flex items-center gap-2 bg-bg-warning-light text-text-warning-dark px-3.5 py-1 rounded-full text-xs font-bold mb-3">
+                <i class="fa-solid fa-location-crosshairs"></i> LIVE ORDER TRACKING & SAME-DAY MAP
+            </span>
+            <h1 class="text-2xl md:text-4xl font-extrabold text-dark-brown m-0 mb-2">Lacak Pesanan Anda</h1>
+            <p class="text-text-muted text-sm md:text-base m-0">Masukkan Nomor Invoice (contoh: <strong>ALF-...</strong> / <strong>KIO-...</strong>) atau Nomor Antrean hari ini (contoh: <strong>A-001</strong>).</p>
+        </div>
+
+        <form action="{{ route('tracking.index') }}" method="GET" class="flex flex-col sm:flex-row gap-3 max-w-2xl mx-auto">
+            <div class="relative flex-1">
+                <i class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-text-light"></i>
+                <input
+                    type="text"
+                    name="invoice"
+                    value="{{ $query }}"
+                    placeholder="Masukkan No. Invoice atau No. Antrean..."
+                    required
+                    class="w-full pl-11 pr-4 py-3.5 border-2 border-border-medium rounded-xl text-base outline-none focus:border-primary-brown transition"
+                >
+            </div>
+            <button type="submit" class="bg-primary-brown text-white px-7 py-3.5 rounded-xl font-bold text-base border-none cursor-pointer hover:bg-dark-brown transition flex items-center justify-center gap-2 shadow-sm">
+                <i class="fa-solid fa-route"></i> Lacak Sekarang
+            </button>
+        </form>
+    </div>
+
+    @if($notFound)
+        <div class="bg-bg-danger-light border-l-4 border-danger text-text-danger-dark p-6 rounded-xl shadow-sm text-center">
+            <i class="fa-solid fa-circle-exclamation text-4xl mb-3"></i>
+            <h3 class="text-lg font-bold m-0 mb-1">Pesanan Tidak Ditemukan</h3>
+            <p class="m-0 text-sm">Nomor invoice atau antrean <strong>"{{ $query }}"</strong> tidak ditemukan. Periksa kembali penulisan kode pesanan Anda.</p>
+        </div>
+    @elseif($transaction && $trackingPayload)
+        <!-- Live Tracking Dashboard -->
+        <div id="tracking-root" class="space-y-6">
+            <!-- Top Summary Card -->
+            <div class="bg-white rounded-2xl p-6 md:p-8 shadow-[0_4px_20px_rgba(0,0,0,0.06)] border border-border-cream">
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-border-light pb-5 mb-6">
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2 mb-1.5">
+                            <span class="text-xs font-bold uppercase tracking-wider text-text-light">No. Invoice</span>
+                            <span id="live-indicator" class="inline-flex items-center gap-1.5 bg-green-50 text-green-700 border border-green-200 px-2.5 py-0.5 rounded-full text-xs font-bold">
+                                <span class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span> LIVE AUTO-UPDATE
+                            </span>
+                            @if($transaction->is_sameday && $transaction->order_type !== 'self-order')
+                                <span class="inline-flex items-center gap-1 bg-orange-100 text-orange-700 border border-orange-200 px-2.5 py-0.5 rounded-full text-xs font-bold">
+                                    <i class="fa-solid fa-bolt"></i> SAME-DAY DELIVERY
+                                </span>
+                            @endif
+                            @if($transaction->order_type === 'self-order')
+                                <span class="inline-flex items-center gap-1 bg-teal-100 text-teal-800 border border-teal-200 px-2.5 py-0.5 rounded-full text-xs font-bold">
+                                    <i class="fa-solid fa-utensils"></i> SELF-ORDER ({{ strtoupper($transaction->dining_option ?? 'DINE-IN') }})
+                                </span>
+                            @endif
+                        </div>
+                        <h2 class="text-2xl md:text-3xl font-extrabold text-dark-brown m-0">
+                            {{ $transaction->invoice_number }}
+                            @if($transaction->queue_number)
+                                <span class="ml-2 text-lg bg-primary-brown text-white px-3 py-1 rounded-lg align-middle">Antrean {{ $transaction->queue_number }}</span>
+                            @endif
+                        </h2>
+                        <p class="text-xs text-text-light mt-1 mb-0">Pemesan: <strong>{{ $trackingPayload['customer_name'] }}</strong> • Dibuat: {{ $trackingPayload['created_at'] }}</p>
+                    </div>
+
+                    <div class="flex flex-col items-start md:items-end gap-1.5">
+                        <span id="payment-badge" class="px-3 py-1 rounded-full text-xs font-bold {{ $transaction->payment_status === 'success' ? 'bg-green-100 text-green-800' : ($transaction->payment_status === 'pending' ? 'bg-orange-100 text-orange-800' : 'bg-red-100 text-red-800') }}">
+                            Pembayaran: {{ strtoupper($transaction->payment_status === 'success' ? 'LUNAS' : $transaction->payment_status) }}
+                        </span>
+                        <span id="eta-badge" class="text-sm font-semibold text-primary-brown">
+                            <i class="fa-regular fa-clock"></i>
+                            <span id="eta-text">{{ $transaction->estimated_arrival ?? ($transaction->delivery_date ? 'Jadwal: ' . \Carbon\Carbon::parse($transaction->delivery_date)->translatedFormat('d M Y') : 'Sedang diproses') }}</span>
+                        </span>
+                        <span class="text-[11px] text-text-lighter">Terakhir sinkron: <span id="last-sync-time">{{ now()->format('H:i:s') }}</span></span>
+                    </div>
+                </div>
+
+                <!-- 4-Step Visual Progress Bar -->
+                @php
+                    $isSelfOrder = $transaction->order_type === 'self-order';
+                    $steps = $isSelfOrder
+                        ? [
+                            ['key' => 'baru', 'label' => 'Pesanan Masuk', 'icon' => 'fa-receipt'],
+                            ['key' => 'diproses', 'label' => 'Sedang Disiapkan', 'icon' => 'fa-fire-burner'],
+                            ['key' => 'dikirim', 'label' => 'Siap Diambil', 'icon' => 'fa-bell-concierge'],
+                            ['key' => 'selesai', 'label' => 'Selesai', 'icon' => 'fa-circle-check'],
+                        ]
+                        : [
+                            ['key' => 'baru', 'label' => 'Pesanan Diterima', 'icon' => 'fa-clipboard-check'],
+                            ['key' => 'diproses', 'label' => 'Sedang Diproses', 'icon' => 'fa-bread-slice'],
+                            ['key' => 'dikirim', 'label' => 'Sedang Diantar', 'icon' => 'fa-motorcycle'],
+                            ['key' => 'selesai', 'label' => 'Pesanan Tiba', 'icon' => 'fa-house-circle-check'],
+                        ];
+                @endphp
+
+                <div class="relative pt-2 pb-4">
+                    <div class="hidden sm:block absolute top-8 left-[12%] right-[12%] h-1.5 bg-gray-200 rounded-full z-0">
+                        <div id="stepper-progress-bar" class="h-full bg-primary-brown rounded-full transition-all duration-500" style="width: 0%;"></div>
+                    </div>
+
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 relative z-10">
+                        @foreach($steps as $idx => $step)
+                            <div class="step-item flex flex-col items-center text-center" data-step-index="{{ $idx }}" data-step-key="{{ $step['key'] }}">
+                                <div class="step-circle w-12 h-12 rounded-full flex items-center justify-center text-lg font-bold border-4 border-white shadow-md transition-all duration-300 bg-gray-200 text-gray-500">
+                                    <i class="fa-solid {{ $step['icon'] }}"></i>
+                                </div>
+                                <span class="step-label mt-2.5 text-xs md:text-sm font-bold text-gray-400 transition-colors">{{ $step['label'] }}</span>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            </div>
+
+            <!-- Live Map Card (Khusus Pesanan Online / Custom Delivery — Option B) -->
+            @if($trackingPayload['is_delivery_order'])
+                <div class="bg-white rounded-2xl overflow-hidden shadow-[0_4px_20px_rgba(0,0,0,0.06)] border border-border-cream">
+                    <div class="bg-dark-brown text-white px-6 py-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                        <div>
+                            <h3 class="m-0 text-lg font-bold flex items-center gap-2">
+                                <i class="fa-solid fa-map-location-dot text-yellow-400"></i> Peta Pengantaran Live (Same-Day Tracker)
+                            </h3>
+                            <p class="m-0 text-xs text-white/80">Posisi kurir diperbarui otomatis setiap 5 detik tanpa perlu muat ulang halaman.</p>
+                        </div>
+                        <div id="map-distance-pill" class="bg-white/15 px-3.5 py-1.5 rounded-lg text-xs font-bold backdrop-blur-sm">
+                            <i class="fa-solid fa-route"></i> <span id="distance-text">Menghitung jarak...</span>
+                        </div>
+                    </div>
+
+                    <!-- Map Canvas -->
+                    <div id="live-tracking-map" class="w-full h-[360px] md:h-[420px] z-10"></div>
+
+                    <!-- Courier Info Bar -->
+                    <div class="p-5 bg-bg-cream border-t border-border-cream flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                        <div class="flex items-center gap-3.5">
+                            <div class="w-12 h-12 rounded-full bg-primary-brown text-white flex items-center justify-center text-xl shadow-sm">
+                                <i class="fa-solid fa-helmet-safety"></i>
+                            </div>
+                            <div>
+                                <div class="text-xs text-text-light font-semibold">Kurir Pengantar</div>
+                                <div id="courier-name-display" class="font-bold text-dark-brown text-base">{{ $trackingPayload['courier']['name'] }}</div>
+                                <div class="text-xs text-text-muted">
+                                    Alamat Tujuan: <strong>{{ $transaction->delivery_address }}</strong>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-2.5 w-full sm:w-auto">
+                            <a id="courier-wa-link" href="https://wa.me/{{ preg_replace('/^0/', '62', preg_replace('/[^0-9]/', '', $trackingPayload['courier']['phone'])) }}" target="_blank" class="flex-1 sm:flex-none bg-success text-white px-4 py-2.5 rounded-lg font-bold text-sm hover:bg-green-700 transition inline-flex items-center justify-center gap-2">
+                                <i class="fa-brands fa-whatsapp text-base"></i> Hubungi Kurir
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            @endif
+
+            <!-- Detail Timeline Logs & Order Items -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Riwayat Status (Timeline) -->
+                <div class="bg-white rounded-2xl p-6 shadow-[0_4px_20px_rgba(0,0,0,0.06)] border border-border-cream">
+                    <h3 class="text-lg font-extrabold text-dark-brown mt-0 mb-5 flex items-center gap-2">
+                        <i class="fa-solid fa-clock-rotate-left text-primary-brown"></i> Riwayat Perjalanan Pesanan
+                    </h3>
+                    <div id="timeline-logs" class="relative pl-6 border-l-2 border-border-cream space-y-5">
+                        @foreach(array_reverse($trackingPayload['logs']) as $idx => $log)
+                            <div class="relative">
+                                <span class="absolute -left-[31px] top-1 w-3.5 h-3.5 rounded-full border-2 border-white shadow {{ $idx === 0 ? 'bg-primary-brown ring-4 ring-primary-brown/20' : 'bg-gray-300' }}"></span>
+                                <div class="text-xs text-text-light font-semibold">{{ $log['date'] }} • {{ $log['time'] }} WIB</div>
+                                <div class="font-bold text-dark-brown text-sm">{{ $log['title'] }}</div>
+                                @if(!empty($log['description']))
+                                    <div class="text-xs text-text-muted mt-0.5">{{ $log['description'] }}</div>
+                                @endif
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+
+                <!-- Rincian Menu Pesanan -->
+                <div class="bg-white rounded-2xl p-6 shadow-[0_4px_20px_rgba(0,0,0,0.06)] border border-border-cream flex flex-col">
+                    <h3 class="text-lg font-extrabold text-dark-brown mt-0 mb-4 flex items-center gap-2">
+                        <i class="fa-solid fa-bag-shopping text-primary-brown"></i> Rincian Pesanan
+                    </h3>
+
+                    <div class="flex-1 space-y-3">
+                        @if($transaction->order_type === 'custom-order')
+                            <div class="text-sm text-text-dark bg-bg-cream p-4 rounded-xl border border-border-cream leading-relaxed">
+                                {!! str_replace(' | ', '<br>', e($transaction->custom_details)) !!}
+                            </div>
+                        @else
+                            @foreach($trackingPayload['items'] as $item)
+                                <div class="flex justify-between items-center py-2.5 border-b border-dashed border-border-light text-sm">
+                                    <div>
+                                        <span class="font-bold text-dark-brown">{{ $item['nama'] }}</span>
+                                        <span class="text-text-light ml-1">x{{ $item['qty'] }}</span>
+                                    </div>
+                                    <span class="font-semibold text-text-dark">Rp {{ number_format($item['subtotal'], 0, ',', '.') }}</span>
+                                </div>
+                            @endforeach
+                        @endif
+                    </div>
+
+                    <div class="mt-5 pt-4 border-t-2 border-border-cream flex justify-between items-center text-lg font-extrabold text-dark-brown">
+                        <span>Total Pembayaran</span>
+                        <span class="text-primary-brown">Rp {{ number_format($transaction->total_amount, 0, ',', '.') }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @else
+        <!-- Panduan Singkat saat belum mencari -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5 mt-2">
+            <div class="bg-white p-6 rounded-xl border border-border-cream shadow-sm text-center">
+                <div class="w-12 h-12 rounded-full bg-bg-warning-light text-text-warning-dark flex items-center justify-center text-xl mx-auto mb-3">
+                    <i class="fa-solid fa-bolt"></i>
+                </div>
+                <h4 class="font-bold text-dark-brown m-0 mb-1.5">Khusus Same-Day</h4>
+                <p class="text-xs text-text-muted m-0">Pantau posisi kurir secara langsung di peta dari dapur Al-Fazza hingga tiba di rumah Anda.</p>
+            </div>
+            <div class="bg-white p-6 rounded-xl border border-border-cream shadow-sm text-center">
+                <div class="w-12 h-12 rounded-full bg-green-100 text-success flex items-center justify-center text-xl mx-auto mb-3">
+                    <i class="fa-solid fa-arrows-rotate"></i>
+                </div>
+                <h4 class="font-bold text-dark-brown m-0 mb-1.5">Otomatis Tanpa Refresh</h4>
+                <p class="text-xs text-text-muted m-0">Status dan lokasi diperbarui otomatis setiap 5 detik secara langsung.</p>
+            </div>
+            <div class="bg-white p-6 rounded-xl border border-border-cream shadow-sm text-center">
+                <div class="w-12 h-12 rounded-full bg-teal-100 text-teal-700 flex items-center justify-center text-xl mx-auto mb-3">
+                    <i class="fa-solid fa-ticket"></i>
+                </div>
+                <h4 class="font-bold text-dark-brown m-0 mb-1.5">Dukung Antrean Kiosk</h4>
+                <p class="text-xs text-text-muted m-0">Pelanggan Self-Order juga bisa melacak progres antrean langsung menggunakan nomor antrean (A-001).</p>
+            </div>
+        </div>
+    @endif
+</div>
+
+@if($transaction && $trackingPayload)
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    const INITIAL_DATA = @json($trackingPayload);
+    const TRACK_API_URL = "{{ route('api.tracking.status', ['invoice' => $transaction->invoice_number]) }}";
+    const STATUS_ORDER = ['baru', 'diproses', 'dikirim', 'selesai'];
+
+    let map = null;
+    let storeMarker = null;
+    let destMarker = null;
+    let courierMarker = null;
+    let routeLine = null;
+
+    function updateStepper(orderStatus) {
+        const currentIdx = Math.max(0, STATUS_ORDER.indexOf(orderStatus));
+        const percent = (currentIdx / (STATUS_ORDER.length - 1)) * 100;
+        const bar = document.getElementById('stepper-progress-bar');
+        if (bar) bar.style.width = percent + '%';
+
+        document.querySelectorAll('.step-item').forEach((el) => {
+            const idx = parseInt(el.dataset.stepIndex, 10);
+            const circle = el.querySelector('.step-circle');
+            const label = el.querySelector('.step-label');
+
+            if (idx < currentIdx) {
+                circle.className = 'step-circle w-12 h-12 rounded-full flex items-center justify-center text-lg font-bold border-4 border-white shadow-md transition-all duration-300 bg-success text-white';
+                label.className = 'step-label mt-2.5 text-xs md:text-sm font-bold text-success transition-colors';
+            } else if (idx === currentIdx) {
+                circle.className = 'step-circle w-12 h-12 rounded-full flex items-center justify-center text-lg font-bold border-4 border-white shadow-lg transition-all duration-300 bg-primary-brown text-white scale-110 ring-4 ring-primary-brown/25';
+                label.className = 'step-label mt-2.5 text-xs md:text-sm font-extrabold text-dark-brown transition-colors';
+            } else {
+                circle.className = 'step-circle w-12 h-12 rounded-full flex items-center justify-center text-lg font-bold border-4 border-white shadow-md transition-all duration-300 bg-gray-200 text-gray-400';
+                label.className = 'step-label mt-2.5 text-xs md:text-sm font-bold text-gray-400 transition-colors';
+            }
+        });
+    }
+
+    function initMap(data) {
+        if (!data.is_delivery_order) return;
+        const mapEl = document.getElementById('live-tracking-map');
+        if (!mapEl) return;
+
+        const storeLatLng = [data.store.lat, data.store.lng];
+        const destLatLng = [data.destination.lat, data.destination.lng];
+
+        map = L.map('live-tracking-map').setView(storeLatLng, 14);
+
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(map);
+
+        const storeIcon = L.divIcon({
+            html: '<div style="background:#4a3b32;color:#fff;width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,0.3);font-size:16px;"><i class="fa-solid fa-store"></i></div>',
+            className: '',
+            iconSize: [38, 38],
+            iconAnchor: [19, 19]
+        });
+
+        const destIcon = L.divIcon({
+            html: '<div style="background:#d32f2f;color:#fff;width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,0.3);font-size:16px;"><i class="fa-solid fa-house"></i></div>',
+            className: '',
+            iconSize: [38, 38],
+            iconAnchor: [19, 19]
+        });
+
+        const courierIcon = L.divIcon({
+            html: '<div style="background:#ef6c00;color:#fff;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 4px 14px rgba(239,108,0,0.5);font-size:18px;"><i class="fa-solid fa-motorcycle"></i></div>',
+            className: '',
+            iconSize: [44, 44],
+            iconAnchor: [22, 22]
+        });
+
+        storeMarker = L.marker(storeLatLng, { icon: storeIcon }).addTo(map)
+            .bindPopup('<strong>Al-Fazza Bakery</strong><br>Jl. Edelweis III No.16 blok J2');
+
+        destMarker = L.marker(destLatLng, { icon: destIcon }).addTo(map)
+            .bindPopup('<strong>Lokasi Tujuan</strong><br>' + (data.delivery_address || 'Alamat Pengiriman'));
+
+        const courierStart = (data.courier.lat && data.courier.lng) ? [data.courier.lat, data.courier.lng] : storeLatLng;
+        courierMarker = L.marker(courierStart, { icon: courierIcon }).addTo(map)
+            .bindPopup('<strong>' + data.courier.name + '</strong><br>Kurir Al-Fazza Bakery');
+
+        routeLine = L.polyline([storeLatLng, courierStart, destLatLng], {
+            color: '#a67c52',
+            weight: 4,
+            dashArray: '8, 8',
+            opacity: 0.85
+        }).addTo(map);
+
+        const bounds = L.latLngBounds([storeLatLng, destLatLng, courierStart]);
+        map.fitBounds(bounds, { padding: [50, 50] });
+    }
+
+    function applyTrackingUpdate(data) {
+        updateStepper(data.order_status);
+
+        // Update sync timestamp
+        const now = new Date();
+        const syncEl = document.getElementById('last-sync-time');
+        if (syncEl) syncEl.textContent = now.toLocaleTimeString('id-ID', { hour12: false });
+
+        // Update payment badge
+        const payBadge = document.getElementById('payment-badge');
+        if (payBadge) {
+            const label = data.payment_status === 'success' ? 'LUNAS' : data.payment_status.toUpperCase();
+            payBadge.textContent = 'Pembayaran: ' + label;
+            payBadge.className = 'px-3 py-1 rounded-full text-xs font-bold ' + (
+                data.payment_status === 'success' ? 'bg-green-100 text-green-800' :
+                data.payment_status === 'pending' ? 'bg-orange-100 text-orange-800' : 'bg-red-100 text-red-800'
+            );
+        }
+
+        // Update ETA & distance
+        const etaText = document.getElementById('eta-text');
+        const distText = document.getElementById('distance-text');
+
+        if (data.order_status === 'selesai') {
+            if (etaText) etaText.textContent = 'Pesanan telah selesai & diterima!';
+            if (distText) distText.textContent = 'Sudah tiba di tujuan';
+        } else if (data.order_status === 'dikirim' && data.distance_km !== null) {
+            if (etaText) etaText.textContent = `Estimasi tiba ~${data.dynamic_eta_minutes} menit (${data.distance_km} km)`;
+            if (distText) distText.textContent = `Jarak kurir: ${data.distance_km} km (~${data.dynamic_eta_minutes} mnt)`;
+        } else if (data.estimated_arrival) {
+            if (etaText) etaText.textContent = data.estimated_arrival;
+            if (distText) distText.textContent = data.order_status === 'diproses' ? 'Sedang disiapkan di dapur' : 'Menunggu kurir berangkat';
+        }
+
+        // Update courier name
+        const courierNameEl = document.getElementById('courier-name-display');
+        if (courierNameEl && data.courier?.name) {
+            courierNameEl.textContent = data.courier.name;
+        }
+
+        // Update map markers
+        if (map && data.is_delivery_order) {
+            const storeLatLng = [data.store.lat, data.store.lng];
+            const destLatLng = [data.destination.lat, data.destination.lng];
+            destMarker.setLatLng(destLatLng);
+
+            if (data.order_status === 'selesai') {
+                courierMarker.setLatLng(destLatLng);
+                routeLine.setLatLngs([storeLatLng, destLatLng]);
+            } else if (data.courier.lat && data.courier.lng) {
+                const cPos = [data.courier.lat, data.courier.lng];
+                courierMarker.setLatLng(cPos);
+                courierMarker.setPopupContent(`<strong>${data.courier.name}</strong><br>Update: ${data.courier.updated_at || 'Baru saja'}`);
+                routeLine.setLatLngs([storeLatLng, cPos, destLatLng]);
+            }
+        }
+
+        // Update Timeline logs
+        const logsContainer = document.getElementById('timeline-logs');
+        if (logsContainer && Array.isArray(data.logs)) {
+            const reversed = [...data.logs].reverse();
+            logsContainer.innerHTML = reversed.map((log, idx) => `
+                <div class="relative">
+                    <span class="absolute -left-[31px] top-1 w-3.5 h-3.5 rounded-full border-2 border-white shadow ${idx === 0 ? 'bg-primary-brown ring-4 ring-primary-brown/20' : 'bg-gray-300'}"></span>
+                    <div class="text-xs text-text-light font-semibold">${log.date} • ${log.time} WIB</div>
+                    <div class="font-bold text-dark-brown text-sm">${escapeHtml(log.title)}</div>
+                    ${log.description ? `<div class="text-xs text-text-muted mt-0.5">${escapeHtml(log.description)}</div>` : ''}
+                </div>
+            `).join('');
+        }
+    }
+
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text || '';
+        return div.innerHTML;
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        initMap(INITIAL_DATA);
+        applyTrackingUpdate(INITIAL_DATA);
+
+        // Auto-poll every 5 seconds for live real-time tracking
+        setInterval(async () => {
+            try {
+                const res = await fetch(TRACK_API_URL, { headers: { 'Accept': 'application/json' } });
+                if (res.ok) {
+                    const freshData = await res.json();
+                    applyTrackingUpdate(freshData);
+                }
+            } catch (err) {
+                console.warn('Tracking poll failed:', err);
+            }
+        }, 5000);
+    });
+</script>
+@endif
+@endsection
+

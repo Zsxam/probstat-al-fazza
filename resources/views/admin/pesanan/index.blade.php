@@ -35,6 +35,7 @@
                     <option value="">Semua Jenis</option>
                     <option value="online" {{ request('jenis') == 'online' ? 'selected' : '' }}>Online (Roti Biasa)</option>
                     <option value="custom-order" {{ request('jenis') == 'custom-order' ? 'selected' : '' }}>Custom Cake</option>
+                    <option value="self-order" {{ request('jenis') == 'self-order' ? 'selected' : '' }}>Self-Order (Kiosk/QR)</option>
                     <option value="kasir" {{ request('jenis') == 'kasir' ? 'selected' : '' }}>Kasir (Offline)</option>
                 </select>
             </div>
@@ -73,9 +74,19 @@
                         @endif
 
                         <span class="inline-block mt-1 py-1 px-1.5 rounded text-[11px] font-bold 
-                            {{ $p->order_type == 'custom-order' ? 'bg-purple-500 text-white' : ($p->order_type == 'kasir' ? 'bg-primary-brown text-white' : 'bg-blue-500 text-white') }}">
+                            {{ $p->order_type == 'custom-order' ? 'bg-purple-500 text-white' : ($p->order_type == 'kasir' ? 'bg-primary-brown text-white' : ($p->order_type == 'self-order' ? 'bg-teal-600 text-white' : 'bg-blue-500 text-white')) }}">
                             {{ strtoupper($p->order_type) }}
                         </span>
+                        @if($p->queue_number)
+                            <span class="inline-block mt-1 py-1 px-1.5 rounded text-[11px] font-extrabold bg-dark-brown text-yellow-300">
+                                {{ $p->queue_number }}
+                            </span>
+                        @endif
+                        @if($p->is_sameday && $p->order_type != 'self-order')
+                            <span class="inline-block mt-1 py-1 px-1.5 rounded text-[11px] font-bold bg-orange-500 text-white">
+                                <i class="fa-solid fa-bolt"></i> SAME-DAY
+                            </span>
+                        @endif
                     </td>
                     
                     <!-- Kolom 2: Info Pengiriman -->
@@ -121,7 +132,7 @@
                         @elseif($p->order_status == 'diproses')
                             <span class="bg-warning text-white py-1 px-2 rounded text-xs">Diproses/Dibuat</span>
                         @elseif($p->order_status == 'dikirim')
-                            <span class="bg-blue-500 text-white py-1 px-2 rounded text-xs">Sedang Dikirim</span>
+                            <span class="bg-blue-500 text-white py-1 px-2 rounded text-xs">{{ $p->order_type == 'self-order' ? 'Siap Diambil' : 'Sedang Dikirim' }}</span>
                         @else
                             <span class="bg-success text-white py-1 px-2 rounded text-xs">Selesai</span>
                         @endif
@@ -135,10 +146,15 @@
                             <select name="order_status" onchange="confirmStatusChange(this)" class="p-1.5 rounded w-full border border-border-medium">
                                 <option value="baru" {{ $p->order_status == 'baru' ? 'selected' : '' }}>Baru</option>
                                 <option value="diproses" {{ $p->order_status == 'diproses' ? 'selected' : '' }}>Diproses</option>
-                                <option value="dikirim" {{ $p->order_status == 'dikirim' ? 'selected' : '' }}>Dikirim</option>
+                                <option value="dikirim" {{ $p->order_status == 'dikirim' ? 'selected' : '' }}>{{ $p->order_type == 'self-order' ? 'Siap Diambil' : 'Dikirim' }}</option>
                                 <option value="selesai" {{ $p->order_status == 'selesai' ? 'selected' : '' }}>Selesai</option>
                             </select>
                         </form>
+                        @if(in_array($p->order_type, ['online', 'custom-order']))
+                            <a href="{{ route('admin.pesanan.courier', $p->id) }}" class="mt-2 w-full bg-btn-navy hover:bg-btn-navy-hover text-white py-1.5 px-2.5 rounded text-xs font-bold inline-flex items-center justify-center gap-1.5 transition">
+                                <i class="fa-solid fa-map-location-dot"></i> Panel Kurir GPS
+                            </a>
+                        @endif
                     </td>
                 </tr>
                 @empty

@@ -38,6 +38,16 @@
             <i class="fa-solid fa-chart-line w-6"></i> Laporan Keuangan
         </a>
 
+        <div class="border-t border-white/10 my-2 pt-2">
+            <div class="text-[11px] uppercase tracking-wider text-white/50 px-3 mb-1.5 font-bold">Mode Toko & Live</div>
+            <a href="{{ route('queue.display') }}" target="_blank" class="block text-white/90 no-underline p-2.5 mb-1.5 rounded text-sm transition-colors duration-300 hover:bg-primary-brown">
+                <i class="fa-solid fa-tv w-6"></i> Layar Antrean (TV)
+            </a>
+            <a href="{{ route('self-order.index') }}" target="_blank" class="block text-white/90 no-underline p-2.5 mb-1.5 rounded text-sm transition-colors duration-300 hover:bg-primary-brown">
+                <i class="fa-solid fa-tablet-screen-button w-6"></i> Kiosk Self-Order
+            </a>
+        </div>
+
         
         <br>
         <form action="{{ route('logout') }}" method="POST" >
