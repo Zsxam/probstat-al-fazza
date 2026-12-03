@@ -45,6 +45,10 @@ class CheckoutService
                     throw new Exception('Stok ' . $product->nama . ' tidak mencukupi! Sisa stok: ' . $product->stok);
                 }
 
+                if ($product->is_available === false) {
+                    throw new Exception('Produk ' . $product->nama . ' sedang tidak tersedia.');
+                }
+
                 $subtotal = $product->harga * $qty;
                 $serverGrandTotal += $subtotal;
 
@@ -177,6 +181,10 @@ class CheckoutService
 
                 if ($product->stok < $qty) {
                     throw new Exception('Stok ' . $product->nama . ' tidak mencukupi! Sisa stok: ' . $product->stok);
+                }
+
+                if ($product->is_available === false) {
+                    throw new Exception('Produk ' . $product->nama . ' sedang tidak tersedia.');
                 }
 
                 $subtotal = $product->harga * $qty;

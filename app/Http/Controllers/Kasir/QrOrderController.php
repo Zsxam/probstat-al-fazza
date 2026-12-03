@@ -20,11 +20,6 @@ class QrOrderController extends Controller
 
     public function index(Request $request)
     {
-        $tab = $request->query('tab', 'aktif');
-        if (!in_array($tab, ['aktif', 'riwayat'], true)) {
-            $tab = 'aktif';
-        }
-
         $baseQr = Transaction::where('order_type', 'qr');
 
         $qrBaruCount = (clone $baseQr)->where('order_status', 'baru')->count();
@@ -36,25 +31,16 @@ class QrOrderController extends Controller
             ->where('payment_status', 'success')
             ->count();
 
+        // Khusus menampilkan pesanan QR masuk & aktif (riwayat lengkap ada di panel Riwayat Pesanan & Transaksi)
         $query = Transaction::with(['details.product' => function ($q) {
             $q->withTrashed();
-        }])->where('order_type', 'qr');
-
-        if ($tab === 'riwayat') {
-            $query->where(function ($q) {
-                $q->where('order_status', 'ditolak')
-                    ->orWhere(function ($sub) {
-                        $sub->where('order_status', 'selesai')
-                            ->where('payment_status', 'success');
-                    });
+        }])
+            ->where('order_type', 'qr')
+            ->where('order_status', '!=', 'ditolak')
+            ->where(function ($q) {
+                $q->whereIn('order_status', ['baru', 'dikonfirmasi', 'diproses', 'siap_disajikan'])
+                    ->orWhere('payment_status', 'pending');
             });
-        } else {
-            $query->where('order_status', '!=', 'ditolak')
-                ->where(function ($q) {
-                    $q->whereIn('order_status', ['baru', 'dikonfirmasi', 'diproses', 'siap_disajikan'])
-                        ->orWhere('payment_status', 'pending');
-                });
-        }
 
         if ($request->filled('search')) {
             $search = $request->search;
@@ -81,7 +67,6 @@ class QrOrderController extends Controller
 
         return view('kasir.pesanan_qr', compact(
             'pesananQr',
-            'tab',
             'qrBaruCount',
             'qrDiprosesCount',
             'qrBelumBayarCount',
@@ -104,7 +89,9 @@ class QrOrderController extends Controller
             ]);
         }
 
-        return redirect()->back()->with('success', 'Pesanan ' . $transaction->invoice_number . ' berhasil dikonfirmasi.');
+        $labelPelanggan = $transaction->customer_name . ($transaction->table_number ? ' (' . $transaction->table_number . ')' : '');
+
+        return redirect()->back()->with('success', 'Pesanan ' . $labelPelanggan . ' [' . $transaction->invoice_number . '] telah Dikonfirmasi.');
     }
 
     public function reject($id)
@@ -121,7 +108,9 @@ class QrOrderController extends Controller
 
         $this->checkoutService->rejectQrOrder($transaction);
 
-        return redirect()->back()->with('success', 'Pesanan ' . $transaction->invoice_number . ' ditolak dan stok produk telah dikembalikan.');
+        $labelPelanggan = $transaction->customer_name . ($transaction->table_number ? ' (' . $transaction->table_number . ')' : '');
+
+        return redirect()->back()->with('success', 'Pesanan ' . $labelPelanggan . ' [' . $transaction->invoice_number . '] telah Ditolak dan stok produk dikembalikan.');
     }
 
     public function updateStatus(Request $request, $id)
@@ -141,7 +130,17 @@ class QrOrderController extends Controller
             'user_id' => $transaction->user_id ?? Auth::id(),
         ]);
 
-        return redirect()->back()->with('success', 'Status pesanan ' . $transaction->invoice_number . ' diperbarui.');
+        $statusMessages = [
+            'dikonfirmasi' => 'telah Dikonfirmasi',
+            'diproses' => 'sekarang sedang Diproses',
+            'siap_disajikan' => 'sekarang sudah Siap Disajikan',
+            'selesai' => 'telah Selesai',
+        ];
+
+        $labelPelanggan = $transaction->customer_name . ($transaction->table_number ? ' (' . $transaction->table_number . ')' : '');
+        $statusText = $statusMessages[$validated['order_status']] ?? 'diperbarui';
+
+        return redirect()->back()->with('success', 'Pesanan ' . $labelPelanggan . ' [' . $transaction->invoice_number . '] ' . $statusText . '.');
     }
 
     public function verifyPayment($id)

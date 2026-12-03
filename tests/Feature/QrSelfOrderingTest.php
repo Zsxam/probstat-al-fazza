@@ -98,15 +98,21 @@ class QrSelfOrderingTest extends TestCase
         $this->assertDatabaseHas('products', ['id' => $p1->id, 'stok' => 8]);
         $this->assertDatabaseHas('products', ['id' => $p2->id, 'stok' => 4]);
 
-        // Halaman status pesanan pelanggan dapat dibuka dengan token yang benar
+        // Halaman status pesanan pelanggan (Bayar di Kasir) langsung menampilkan rincian total, status Menunggu Pembayaran, dan tahapan proses pesanan
         $statusResponse = $this->get($redirectUrl);
         $statusResponse->assertOk();
         $statusResponse->assertSee('Pesanan Berhasil Dikirim!');
         $statusResponse->assertSee($invoice);
         $statusResponse->assertSee('Meja-01');
-        $statusResponse->assertSee('Menunggu Konfirmasi Kasir');
-        $statusResponse->assertSee('Menunggu Verifikasi');
+        $statusResponse->assertSee('Menunggu Pembayaran');
+        $statusResponse->assertSee('Status Proses Pesanan');
+        $statusResponse->assertSee('Dikonfirmasi');
+        $statusResponse->assertSee('Diproses');
+        $statusResponse->assertSee('Siap Disajikan');
+        $statusResponse->assertSee('Selesai');
         $statusResponse->assertSee('55.000');
+        $statusResponse->assertDontSee('Menunggu Konfirmasi Kasir');
+        $statusResponse->assertDontSee('Menunggu Verifikasi');
 
         // Token salah harus ditolak
         $this->get('/order/status/' . $invoice . '?token=salah')->assertForbidden();
@@ -196,11 +202,19 @@ class QrSelfOrderingTest extends TestCase
             'payment_status' => 'pending',
         ]);
 
-        // 4. Kasir memperbarui status ke Diproses -> Siap Disajikan -> Selesai
-        foreach (['diproses', 'siap_disajikan', 'selesai'] as $nextStatus) {
-            $this->actingAs($kasir)->patch(route('kasir.qr.updateStatus', $trx->id), [
+        // 4. Kasir memperbarui status ke Diproses -> Siap Disajikan -> Selesai (masing-masing memunculkan notif proses spesifik)
+        $expectedNotifs = [
+            'diproses' => 'sekarang sedang Diproses',
+            'siap_disajikan' => 'sekarang sudah Siap Disajikan',
+            'selesai' => 'telah Selesai',
+        ];
+        foreach ($expectedNotifs as $nextStatus => $expectedMsg) {
+            $updateRes = $this->actingAs($kasir)->patch(route('kasir.qr.updateStatus', $trx->id), [
                 'order_status' => $nextStatus,
             ])->assertRedirect();
+
+            $this->assertStringContainsString($expectedMsg, (string) session('success'));
+            $this->assertStringContainsString('Sari', (string) session('success'));
 
             $this->assertDatabaseHas('transactions', [
                 'id' => $trx->id,
@@ -209,10 +223,20 @@ class QrSelfOrderingTest extends TestCase
             ]);
         }
 
-        // Karena pembayaran belum diverifikasi, pesanan masih muncul di tab aktif Pesanan QR
-        $this->actingAs($kasir)->get(route('kasir.qr.index', ['tab' => 'aktif']))
+        // Endpoint cek status real-time untuk halaman pelanggan mengembalikan pesan tahap proses terbaru
+        $this->getJson(route('order.status.check', ['invoice' => $invoice, 'token' => $trx->token]))
             ->assertOk()
-            ->assertSee($invoice);
+            ->assertJson([
+                'order_status' => 'selesai',
+                'payment_status' => 'pending',
+                'message' => 'Pesanan Anda telah Selesai',
+            ]);
+
+        // Karena pembayaran belum diverifikasi, pesanan masih muncul di panel Pesanan QR
+        $this->actingAs($kasir)->get(route('kasir.qr.index'))
+            ->assertOk()
+            ->assertSee($invoice)
+            ->assertDontSee('Riwayat Pesanan QR');
 
         // 5. Kasir memverifikasi pembayaran
         $this->actingAs($kasir)->patch(route('kasir.qr.verifyPayment', $trx->id))->assertRedirect();
@@ -224,8 +248,12 @@ class QrSelfOrderingTest extends TestCase
             'user_id' => $kasir->id,
         ]);
 
-        // 6. Setelah selesai & terverifikasi: berpindah ke Riwayat Pesanan QR dan dihitung pada Total Transaksi Hari Ini
-        $this->actingAs($kasir)->get(route('kasir.qr.index', ['tab' => 'riwayat']))
+        // 6. Setelah selesai & terverifikasi: tidak lagi tampil di daftar Pesanan QR aktif, tercatat di Riwayat Pesanan & Transaksi, dan dihitung pada Total Transaksi Hari Ini
+        $this->actingAs($kasir)->get(route('kasir.qr.index'))
+            ->assertOk()
+            ->assertViewHas('pesananQr', fn ($list) => !$list->contains('invoice_number', $invoice));
+
+        $this->actingAs($kasir)->get(route('kasir.transaksi.index'))
             ->assertOk()
             ->assertSee($invoice);
 
@@ -261,8 +289,12 @@ class QrSelfOrderingTest extends TestCase
         // Stok kembali utuh menjadi 10
         $this->assertDatabaseHas('products', ['id' => $product->id, 'stok' => 10]);
 
-        // Muncul di tab Riwayat Pesanan QR
-        $this->actingAs($kasir)->get(route('kasir.qr.index', ['tab' => 'riwayat']))
+        // Muncul di panel Riwayat Pesanan & Transaksi dan tidak lagi di daftar Pesanan QR aktif
+        $this->actingAs($kasir)->get(route('kasir.qr.index'))
+            ->assertOk()
+            ->assertViewHas('pesananQr', fn ($list) => !$list->contains('invoice_number', $invoice));
+
+        $this->actingAs($kasir)->get(route('kasir.transaksi.index', ['tab' => 'failed']))
             ->assertOk()
             ->assertSee($invoice)
             ->assertSee('Ditolak');

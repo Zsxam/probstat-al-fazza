@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Kasir;
 use App\Http\Controllers\Controller;
 use App\Models\Transaction;
 use Carbon\Carbon;
-use Illuminate\Http\Request;
 
 class DashboardController extends Controller
 {
@@ -18,8 +17,8 @@ class DashboardController extends Controller
     {
         $today = Carbon::today();
 
-        // Hanya transaksi di area kasir (QR & POS kasir); Online & Custom Cake dikelola di Dashboard Admin
-        $kasirScope = Transaction::whereIn('order_type', ['qr', 'kasir']);
+        // Khusus transaksi Pesanan QR di area kasir (Online & Custom Cake dikelola di Dashboard Admin)
+        $kasirScope = Transaction::where('order_type', 'qr');
 
         // Jumlah pesanan kasir/QR yang masuk hari ini (tidak termasuk gagal atau ditolak)
         $jumlahPesanan = (clone $kasirScope)
@@ -69,48 +68,5 @@ class DashboardController extends Controller
             'pesananQrBaru',
             'pesananTerbaru'
         ));
-    }
-
-    public function riwayat(Request $request)
-    {
-        // Riwayat Pesanan di panel kasir khusus 1 tipe saja: Pesanan QR
-        $query = Transaction::where('order_type', 'qr');
-
-        if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function ($q) use ($search) {
-                $q->where('invoice_number', 'like', '%' . $search . '%')
-                    ->orWhere('table_number', 'like', '%' . $search . '%')
-                    ->orWhere('customer_name', 'like', '%' . $search . '%');
-            });
-        }
-
-        switch ($request->status) {
-            case 'diproses':
-                $query->where('payment_status', '!=', 'failed')
-                    ->whereIn('order_status', self::STATUS_DIPROSES);
-                break;
-            case 'selesai':
-                $query->where('payment_status', 'success')
-                    ->where('order_status', 'selesai');
-                break;
-            case 'pending':
-                $query->where('payment_status', 'pending');
-                break;
-            case 'ditolak':
-                $query->where('order_status', 'ditolak');
-                break;
-            case 'gagal':
-                $query->where('payment_status', 'failed');
-                break;
-        }
-
-        if ($request->filled('tanggal')) {
-            $query->whereDate('created_at', $request->tanggal);
-        }
-
-        $transaksi = $query->latest()->paginate(10)->withQueryString();
-
-        return view('kasir.riwayat', compact('transaksi'));
     }
 }

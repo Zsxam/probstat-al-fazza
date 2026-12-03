@@ -49,7 +49,7 @@
     <div class="bg-white p-5 rounded-lg shadow-sm">
         <div class="flex justify-between items-center mb-4">
             <h3 class="text-base lg:text-xl font-bold m-0"><i class="fa-solid fa-clock-rotate-left text-primary-brown"></i> Pesanan Terbaru</h3>
-            <a href="{{ route('kasir.riwayat') }}" class="text-primary-brown font-bold no-underline hover:underline text-sm">Lihat semua &rarr;</a>
+            <a href="{{ route('kasir.qr.index') }}" class="text-primary-brown font-bold no-underline hover:underline text-sm">Lihat semua &rarr;</a>
         </div>
         <div class="overflow-x-auto">
             <table class="w-full border-collapse text-left text-sm lg:text-base whitespace-nowrap">

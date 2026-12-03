@@ -77,7 +77,7 @@ class KasirDashboardTest extends TestCase
 
     public function test_guest_is_redirected_to_login_for_kasir_routes(): void
     {
-        foreach (['/kasir/dashboard', '/kasir/riwayat', '/kasir/pos', '/kasir'] as $url) {
+        foreach (['/kasir/dashboard', '/kasir/pesanan-qr', '/kasir/pos', '/kasir'] as $url) {
             $this->get($url)->assertRedirect('/login');
         }
     }
@@ -119,41 +119,30 @@ class KasirDashboardTest extends TestCase
         $response->assertDontSee('ALF-ONLINE-1');
         $response->assertDontSee('CST-CAKE-1');
 
-        // Navigasi
+        // Navigasi Panel Utama Kasir (Transaksi & Riwayat digabung menjadi 1 panel)
         $response->assertSee(route('kasir.dashboard'));
         $response->assertSee(route('kasir.qr.index'));
-        $response->assertSee(route('kasir.riwayat'));
+        $response->assertSee(route('kasir.menu.index'));
+        $response->assertSee(route('kasir.meja.index'));
+        $response->assertSee(route('kasir.transaksi.index'));
+        $response->assertSee(route('kasir.laporan.index'));
         $response->assertDontSee('Transaksi Baru');
-        $response->assertSee('Pesanan QR');
-        $response->assertSee('Riwayat Pesanan');
     }
 
-    public function test_riwayat_lists_only_qr_orders_and_excludes_online_and_custom_cake(): void
+    public function test_transaksi_and_riwayat_panel_lists_only_qr_orders(): void
     {
         $kasir = $this->kasir();
         $this->trx(['invoice_number' => 'QR-AAA', 'order_type' => 'qr', 'table_number' => 'Meja-01', 'order_status' => 'selesai', 'payment_status' => 'success']);
-        $this->trx(['invoice_number' => 'QR-BBB', 'order_type' => 'qr', 'table_number' => 'Meja-01', 'order_status' => 'diproses', 'payment_status' => 'pending']);
         $this->trx(['invoice_number' => 'POS-CCC', 'order_type' => 'kasir']);
-        $this->trx(['invoice_number' => 'ALF-ONLINE', 'order_type' => 'online', 'order_status' => 'diproses']);
-        $this->trx(['invoice_number' => 'CST-CUSTOM', 'order_type' => 'custom-order', 'order_status' => 'diproses']);
+        $this->trx(['invoice_number' => 'ALF-ONLINE', 'order_type' => 'online', 'order_status' => 'selesai', 'payment_status' => 'success']);
+        $this->trx(['invoice_number' => 'CST-CUSTOM', 'order_type' => 'custom-order', 'order_status' => 'selesai', 'payment_status' => 'success']);
 
-        $this->actingAs($kasir)->get('/kasir/riwayat')
+        $this->actingAs($kasir)->get(route('kasir.transaksi.index'))
             ->assertOk()
             ->assertSee('QR-AAA')
-            ->assertSee('QR-BBB')
             ->assertDontSee('POS-CCC')
             ->assertDontSee('ALF-ONLINE')
             ->assertDontSee('CST-CUSTOM');
-
-        $this->actingAs($kasir)->get('/kasir/riwayat?status=diproses')
-            ->assertOk()
-            ->assertSee('QR-BBB')
-            ->assertDontSee('QR-AAA');
-
-        $this->actingAs($kasir)->get('/kasir/riwayat?search=AAA')
-            ->assertOk()
-            ->assertSee('QR-AAA')
-            ->assertDontSee('QR-BBB');
     }
 
     public function test_logout_ends_session(): void

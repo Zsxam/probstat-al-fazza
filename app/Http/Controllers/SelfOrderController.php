@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\DiningTable;
 use App\Models\Product;
 use App\Models\Transaction;
 use App\Services\CheckoutService;
@@ -17,32 +18,63 @@ class SelfOrderController extends Controller
     }
 
     /**
-     * Normalisasi slug URL seperti "meja-01" menjadi label header "Meja-01".
+     * Resolusi data meja berdasarkan slug di database atau pola standar meja-XX.
      */
-    private function formatTableLabel(string $mejaSlug): array
+    private function resolveDiningTable(string $mejaSlug): DiningTable
     {
-        if (!preg_match('/^meja-([0-9]{1,3})$/i', $mejaSlug, $matches)) {
-            abort(404);
+        $normalizedSlug = strtolower(trim($mejaSlug));
+        $table = DiningTable::where('slug', $normalizedSlug)->first();
+
+        if (!$table && preg_match('/^meja-([0-9]{1,3})$/i', $normalizedSlug, $matches)) {
+            $num = str_pad($matches[1], 2, '0', STR_PAD_LEFT);
+            $slug = 'meja-' . $num;
+            $label = 'Meja-' . $num;
+
+            $table = DiningTable::firstOrCreate(
+                ['slug' => $slug],
+                [
+                    'nomor_meja' => $label,
+                    'kapasitas' => 4,
+                    'lokasi' => 'Area Utama',
+                    'status' => 'tersedia',
+                ]
+            );
         }
 
-        $num = str_pad($matches[1], 2, '0', STR_PAD_LEFT);
-        $slug = 'meja-' . $num;
-        $label = 'Meja-' . $num;
+        if (!$table) {
+            abort(404, 'Meja tidak ditemukan.');
+        }
 
-        return [$slug, $label];
+        return $table;
     }
 
     public function index(string $meja = 'meja-01')
     {
-        [$tableSlug, $tableNumber] = $this->formatTableLabel($meja);
-        $products = Product::where('stok', '>', 0)->get();
+        $diningTable = $this->resolveDiningTable($meja);
+        $tableSlug = $diningTable->slug;
+        $tableNumber = $diningTable->nomor_meja;
 
-        return view('order.self_order', compact('products', 'tableNumber', 'tableSlug'));
+        if ($diningTable->status === 'nonaktif') {
+            abort(403, 'Mohon maaf, ' . $tableNumber . ' sedang tidak aktif untuk pemesanan mandiri.');
+        }
+
+        $products = Product::where('stok', '>', 0)
+            ->where('is_available', true)
+            ->get();
+
+        return view('order.self_order', compact('products', 'tableNumber', 'tableSlug', 'diningTable'));
     }
 
     public function store(Request $request, string $meja = 'meja-01')
     {
-        [, $tableNumber] = $this->formatTableLabel($meja);
+        $diningTable = $this->resolveDiningTable($meja);
+
+        if ($diningTable->status === 'nonaktif') {
+            return response()->json([
+                'success' => false,
+                'error' => 'Meja ini sedang tidak aktif untuk pemesanan.',
+            ], 422);
+        }
 
         $validated = $request->validate([
             'items' => 'required|array|min:1',
@@ -60,7 +92,6 @@ class SelfOrderController extends Controller
             'payment_method.in' => 'Metode pembayaran tidak valid.',
         ]);
 
-        // Menggabungkan duplikat ID produk di keranjang agar validasi stok akurat
         $mergedItems = [];
         foreach ($validated['items'] as $item) {
             $pid = (int) $item['id'];
@@ -72,7 +103,7 @@ class SelfOrderController extends Controller
 
         $result = $this->checkoutService->processQrOrder(
             array_values($mergedItems),
-            $tableNumber,
+            $diningTable->nomor_meja,
             $validated['payment_method'],
             $validated['customer_name'] ?? null,
             $validated['notes'] ?? null
@@ -115,8 +146,36 @@ class SelfOrderController extends Controller
             abort(403, 'Akses Ditolak: Token pesanan tidak valid.');
         }
 
-        $tableSlug = strtolower(str_replace(' ', '-', $transaksi->table_number ?? 'meja-01'));
+        $linkedTable = DiningTable::where('nomor_meja', $transaksi->table_number)->first();
+        $tableSlug = $linkedTable?->slug ?? strtolower(str_replace(' ', '-', $transaksi->table_number ?? 'meja-01'));
 
         return view('order.status', compact('transaksi', 'tableSlug'));
+    }
+
+    public function statusCheck(Request $request, string $invoice)
+    {
+        $transaksi = Transaction::where('invoice_number', $invoice)
+            ->where('order_type', 'qr')
+            ->firstOrFail();
+
+        $providedToken = (string) $request->query('token', '');
+        if (!$transaksi->token || !hash_equals($transaksi->token, $providedToken)) {
+            return response()->json(['error' => 'Token tidak valid'], 403);
+        }
+
+        $statusMessages = [
+            'baru' => 'Pesanan Anda telah diterima',
+            'dikonfirmasi' => 'Pesanan Anda telah Dikonfirmasi oleh kasir',
+            'diproses' => 'Pesanan Anda sedang Diproses',
+            'siap_disajikan' => 'Pesanan Anda sudah Siap Disajikan',
+            'selesai' => 'Pesanan Anda telah Selesai',
+            'ditolak' => 'Mohon maaf, pesanan Anda Ditolak oleh kasir',
+        ];
+
+        return response()->json([
+            'order_status' => $transaksi->order_status,
+            'payment_status' => $transaksi->payment_status,
+            'message' => $statusMessages[$transaksi->order_status] ?? 'Status pesanan diperbarui',
+        ]);
     }
 }

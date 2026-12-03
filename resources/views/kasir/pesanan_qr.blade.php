@@ -8,25 +8,9 @@
             <h1 class="text-xl lg:text-3xl font-bold m-0 mb-1.5">Pesanan QR Self-Ordering</h1>
             <p class="m-0 text-text-muted">Kelola konfirmasi, tahapan penyajian, dan verifikasi pembayaran pesanan meja pelanggan.</p>
         </div>
-        <div class="flex items-center gap-2 flex-wrap">
-            <a href="{{ route('order.meja01') }}" target="_blank" class="bg-btn-navy text-white py-2.5 px-4 rounded-lg font-bold no-underline hover:bg-btn-navy-hover transition text-sm">
-                <i class="fa-solid fa-arrow-up-right-from-square"></i> Buka Halaman Pelanggan (Meja-01)
-            </a>
-            <a href="{{ route('kasir.qr.index', ['tab' => $tab]) }}" class="bg-primary-brown text-white py-2.5 px-4 rounded-lg font-bold no-underline hover:bg-dark-brown transition text-sm">
-                <i class="fa-solid fa-rotate"></i> Muat Ulang
-            </a>
-        </div>
-    </div>
-
-    <!-- Info Link Halaman Pemesanan QR (untuk pembuatan QR Code eksternal) -->
-    <div class="bg-white border border-border-medium rounded-lg p-4 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
-        <div class="text-sm">
-            <span class="font-bold text-dark-brown"><i class="fa-solid fa-link text-primary-brown"></i> Link Halaman QR Pelanggan (Meja-01):</span>
-            <code id="qr-order-url" class="ml-1 bg-bg-cream px-2.5 py-1 rounded border border-border-light text-dark-brown font-semibold select-all">{{ url('/order/meja-01') }}</code>
-        </div>
-        <button type="button" onclick="navigator.clipboard?.writeText(document.getElementById('qr-order-url').textContent); this.innerHTML='<i class=\'fa-solid fa-check\'></i> Tersalin!';" class="bg-bg-light border border-border-dark text-text-dark py-1.5 px-3.5 rounded-md font-bold text-xs cursor-pointer hover:bg-gray-200 transition whitespace-nowrap">
-            <i class="fa-regular fa-copy"></i> Salin Link
-        </button>
+        <a href="{{ route('kasir.qr.index') }}" class="bg-primary-brown text-white py-2.5 px-4 rounded-lg font-bold no-underline hover:bg-dark-brown transition text-sm">
+            <i class="fa-solid fa-rotate"></i> Muat Ulang
+        </a>
     </div>
 
     @if(session('success'))
@@ -63,25 +47,9 @@
         </div>
     </div>
 
-    <!-- Tab Navigasi: Pesanan Masuk/Aktif vs Riwayat Pesanan QR -->
-    <div class="flex gap-2 border-b border-border-medium mb-5">
-        <a href="{{ route('kasir.qr.index', ['tab' => 'aktif']) }}"
-           class="py-2.5 px-5 font-bold rounded-t-lg no-underline text-sm md:text-base transition {{ $tab === 'aktif' ? 'bg-dark-brown text-white' : 'bg-white text-text-medium hover:bg-gray-100' }}">
-            <i class="fa-solid fa-inbox"></i> Pesanan Masuk &amp; Aktif
-            @if($qrBaruCount > 0)
-                <span class="ml-1.5 bg-danger text-white text-xs py-0.5 px-2 rounded-full">{{ $qrBaruCount }}</span>
-            @endif
-        </a>
-        <a href="{{ route('kasir.qr.index', ['tab' => 'riwayat']) }}"
-           class="py-2.5 px-5 font-bold rounded-t-lg no-underline text-sm md:text-base transition {{ $tab === 'riwayat' ? 'bg-dark-brown text-white' : 'bg-white text-text-medium hover:bg-gray-100' }}">
-            <i class="fa-solid fa-clock-rotate-left"></i> Riwayat Pesanan QR
-        </a>
-    </div>
-
     <!-- Filter -->
     <div class="bg-white p-5 rounded-lg mb-5 shadow-sm">
         <form action="{{ route('kasir.qr.index') }}" method="GET" class="flex gap-3.5 items-end flex-wrap text-sm">
-            <input type="hidden" name="tab" value="{{ $tab }}">
             <div class="flex-1 min-w-44">
                 <label for="qr-filter-search" class="block mb-1 font-semibold">Cari Pesanan / Meja:</label>
                 <input type="search" id="qr-filter-search" name="search" value="{{ request('search') }}" placeholder="No. Pesanan, Meja, Nama..." class="w-full p-2 border border-border-dark rounded">
@@ -94,8 +62,6 @@
                     <option value="dikonfirmasi" @selected(request('order_status') === 'dikonfirmasi')>Dikonfirmasi</option>
                     <option value="diproses" @selected(request('order_status') === 'diproses')>Diproses</option>
                     <option value="siap_disajikan" @selected(request('order_status') === 'siap_disajikan')>Siap Disajikan</option>
-                    <option value="selesai" @selected(request('order_status') === 'selesai')>Selesai</option>
-                    <option value="ditolak" @selected(request('order_status') === 'ditolak')>Ditolak</option>
                 </select>
             </div>
             <div class="flex-1 min-w-36">
@@ -113,7 +79,7 @@
             </div>
             <div class="flex gap-2">
                 <button type="submit" class="bg-success text-white py-2 px-4 rounded-md font-bold hover:bg-green-700 transition cursor-pointer border-none"><i class="fa-solid fa-filter"></i> Filter</button>
-                <a href="{{ route('kasir.qr.index', ['tab' => $tab]) }}" class="bg-slate-200 text-text-dark py-2 px-4 rounded-md font-bold hover:bg-slate-300 transition no-underline">Reset</a>
+                <a href="{{ route('kasir.qr.index') }}" class="bg-slate-200 text-text-dark py-2 px-4 rounded-md font-bold hover:bg-slate-300 transition no-underline">Reset</a>
             </div>
         </form>
     </div>
@@ -269,7 +235,7 @@
                 @empty
                     <tr>
                         <td colspan="5" class="text-center text-text-light p-8">
-                            {{ $tab === 'riwayat' ? 'Belum ada riwayat pesanan QR.' : 'Belum ada pesanan QR yang masuk.' }}
+                            Belum ada pesanan QR yang masuk.
                         </td>
                     </tr>
                 @endforelse

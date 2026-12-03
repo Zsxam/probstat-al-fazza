@@ -19,7 +19,9 @@ class KasirController extends Controller
 
     public function index()
     {
-        $products = Product::where('stok', '>', 0)->get();
+        $products = Product::where('stok', '>', 0)
+            ->where('is_available', true)
+            ->get();
         return view('kasir.pos', compact('products'));
     }
 
