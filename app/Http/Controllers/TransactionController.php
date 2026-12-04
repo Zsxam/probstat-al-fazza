@@ -29,6 +29,8 @@ class TransactionController extends Controller
             'customer_phone' => $data['customer_phone'],
             'delivery_date' => $data['delivery_date'],
             'delivery_address' => $data['delivery_address'],
+            'destination_lat' => $data['destination_lat'] ?? null,
+            'destination_lng' => $data['destination_lng'] ?? null,
             'notes' => $data['notes'] ?? null,
         ];
 

@@ -32,6 +32,7 @@
                         </ul>
                     </li>
                     <li class="w-full lg:w-auto border-b border-white/10 lg:border-none"><a href="{{ url('/custom-order') }}" class="block py-3.5 lg:py-0 text-lg lg:text-lg no-underline font-semibold transition-all duration-300 {{ request()->is('custom-order') ? 'lg:text-dark-brown underline underline-offset-8' : 'text-white hover:text-dark-brown' }}">Custom Cake</a></li>
+                    <li class="w-full lg:w-auto border-b border-white/10 lg:border-none"><a href="{{ route('tracking.index') }}" class="block py-3.5 lg:py-0 text-lg lg:text-lg no-underline font-semibold transition-all duration-300 {{ request()->is('lacak*') ? 'lg:text-dark-brown underline underline-offset-8' : 'text-white hover:text-dark-brown' }}">Lacak Pesanan</a></li>
                     <li class="w-full lg:w-auto border-b border-white/10 lg:border-none"><a href="{{ url('/about') }}" class="block py-3.5 lg:py-0 text-lg lg:text-lg no-underline font-semibold transition-all duration-300 {{ request()->is('about') ? 'lg:text-dark-brown underline underline-offset-8' : 'text-white hover:text-dark-brown' }}">Tentang Kami</a></li>
                 </ul>
             </div>

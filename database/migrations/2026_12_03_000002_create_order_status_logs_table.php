@@ -8,14 +8,16 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('order_status_logs', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('transaction_id')->constrained('transactions')->cascadeOnDelete();
-            $table->string('status', 30);
-            $table->string('title', 120);
-            $table->text('description')->nullable();
-            $table->timestamps();
-        });
+        if (!Schema::hasTable('order_status_logs')) {
+            Schema::create('order_status_logs', function (Blueprint $table) {
+                $table->id();
+                $table->foreignId('transaction_id')->constrained('transactions')->cascadeOnDelete();
+                $table->string('status', 30);
+                $table->string('title', 120);
+                $table->text('description')->nullable();
+                $table->timestamps();
+            });
+        }
     }
 
     public function down(): void
@@ -23,4 +25,3 @@ return new class extends Migration
         Schema::dropIfExists('order_status_logs');
     }
 };
-

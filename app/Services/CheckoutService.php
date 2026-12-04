@@ -6,6 +6,8 @@ use App\Models\Product;
 use App\Models\Transaction;
 use App\Models\TransactionDetail;
 use App\Models\InventoryLog;
+use App\Models\OrderStatusLog;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Midtrans\Config;
 use Midtrans\Snap;
@@ -14,6 +16,10 @@ use Exception;
 
 class CheckoutService
 {
+    // Koordinat Toko Al-Fazza Bakery (Jl. Edelweis III No.16 blok J2)
+    public const STORE_LAT = -6.9484908;
+    public const STORE_LNG = 107.7289165;
+
     public function processCheckout($items, $customerData, $orderType, $paymentMethod, $amountPaid = 0, $changeAmount = 0, $paymentStatus = 'pending')
     {
         DB::beginTransaction();
@@ -63,6 +69,10 @@ class CheckoutService
 
             $token = \Illuminate\Support\Str::random(32);
 
+            // Deteksi otomatis pengiriman Same-Day jika tanggal kirim == hari ini
+            $deliveryDate = $customerData['delivery_date'] ?? null;
+            $isSameDay = ($orderType === 'online' && !empty($deliveryDate) && $deliveryDate === Carbon::today()->format('Y-m-d'));
+
             $transactionData = array_merge([
                 'invoice_number' => $invoice,
                 'total_amount' => $serverGrandTotal,
@@ -72,6 +82,8 @@ class CheckoutService
                 'payment_method' => $paymentMethod,
                 'amount_paid' => $amountPaid,
                 'change_amount' => $changeAmount,
+                'is_sameday' => $isSameDay,
+                'estimated_arrival' => $isSameDay ? 'Same-Day (Estimasi 30-60 menit setelah diproses)' : null,
                 'token' => $token,
             ], $customerData);
 
@@ -99,6 +111,14 @@ class CheckoutService
                         'keterangan' => 'Terjual via Kasir (' . $invoice . ')',
                     ]);
                 }
+            }
+
+            // Catat log status awal untuk fitur Live Tracking
+            if ($orderType === 'kasir') {
+                $this->recordStatusLog($transaction, 'selesai', 'Transaksi Kasir Selesai', 'Pembelian langsung di toko telah diselesaikan.');
+            } else {
+                $sameDayNote = $isSameDay ? ' (Pengiriman Same-Day)' : '';
+                $this->recordStatusLog($transaction, 'baru', 'Pesanan Dibuat' . $sameDayNote, 'Pesanan berhasil dibuat dan menunggu konfirmasi pembayaran.');
             }
 
             $snapToken = null;
@@ -391,6 +411,7 @@ class CheckoutService
         DB::beginTransaction();
         try {
             $token = \Illuminate\Support\Str::random(32);
+            $isSameDay = (!empty($data['delivery_date']) && $data['delivery_date'] === Carbon::today()->format('Y-m-d'));
 
             $transaction = Transaction::create([
                 'invoice_number' => $invoice,
@@ -399,6 +420,8 @@ class CheckoutService
                 'customer_email' => $data['customer_email'],
                 'customer_phone' => $data['customer_phone'],
                 'delivery_date' => $data['delivery_date'],
+                'is_sameday' => $isSameDay,
+                'estimated_arrival' => $isSameDay ? 'Same-Day (Sesuai jadwal selesai dekorasi)' : null,
                 'delivery_address' => $data['delivery_address'],
                 'custom_details' => $data['custom_details'],
                 'notes' => ($data['notes'] ?? '-'),
@@ -408,6 +431,8 @@ class CheckoutService
                 'payment_method' => 'Midtrans (Pending)',
                 'token' => $token,
             ]);
+
+            $this->recordStatusLog($transaction, 'baru', 'Pesanan Custom Cake Dibuat', 'Pesanan kue kustom berhasil dicatat dan menunggu pembayaran.');
 
             $this->configureMidtrans();
 
@@ -469,11 +494,13 @@ class CheckoutService
             $order_id = $notif->order_id;
             $fraud = $notif->fraud_status;
 
-            $transaksi = Transaction::where('invoice_number', $order_id)->first();
+            $transaksi = Transaction::where('invoice_number', $order_id)->lockForUpdate()->first();
             
             if (!$transaksi) {
                 throw new Exception('Transaksi tidak ditemukan.');
             }
+
+            $wasAlreadySuccess = ($transaksi->payment_status === 'success');
 
             if ($transaction == 'capture') {
                 if ($type == 'credit_card') {
@@ -481,22 +508,29 @@ class CheckoutService
                         $transaksi->update(['payment_status' => 'pending']);
                     } else {
                         $transaksi->update(['payment_status' => 'success', 'payment_method' => $type, 'amount_paid' => (int) $notif->gross_amount]);
-                        // Kurangi stok setelah pembayaran kartu kredit dikonfirmasi sukses
-                        if ($transaksi->order_type == 'online') {
+                        // Kurangi stok setelah pembayaran kartu kredit dikonfirmasi sukses (idempoten)
+                        if (!$wasAlreadySuccess && $transaksi->order_type == 'online') {
                             $this->kurangiStokOnline($transaksi, $order_id);
+                        }
+                        if (!$wasAlreadySuccess) {
+                            $this->recordStatusLog($transaksi, $transaksi->order_status, 'Pembayaran Lunas (' . strtoupper($type) . ')', 'Pembayaran melalui Midtrans telah berhasil dikonfirmasi.');
                         }
                     }
                 }
             } else if ($transaction == 'settlement') {
                 $transaksi->update(['payment_status' => 'success', 'payment_method' => $type, 'amount_paid' => (int) $notif->gross_amount]);
-                // Kurangi stok setelah pembayaran online dikonfirmasi settlement (sukses)
-                if ($transaksi->order_type == 'online') {
+                // Kurangi stok setelah pembayaran online dikonfirmasi settlement (sukses, idempoten)
+                if (!$wasAlreadySuccess && $transaksi->order_type == 'online') {
                     $this->kurangiStokOnline($transaksi, $order_id);
+                }
+                if (!$wasAlreadySuccess) {
+                    $this->recordStatusLog($transaksi, $transaksi->order_status, 'Pembayaran Lunas (' . strtoupper(str_replace('_', ' ', $type)) . ')', 'Pembayaran melalui Midtrans telah berhasil dikonfirmasi.');
                 }
             } else if ($transaction == 'pending') {
                 $transaksi->update(['payment_status' => 'pending']);
             } else if ($transaction == 'deny' || $transaction == 'expire' || $transaction == 'cancel') {
                 $transaksi->update(['payment_status' => 'failed']);
+                $this->recordStatusLog($transaksi, 'gagal', 'Pembayaran Dibatalkan / Kedaluwarsa', 'Transaksi dibatalkan atau melewati batas waktu pembayaran.');
             }
 
             if ($transaksi->customer_email && in_array($transaksi->payment_status, ['success', 'failed'])) {
@@ -522,6 +556,16 @@ class CheckoutService
         }
     }
 
+    public function recordStatusLog(Transaction $transaction, string $status, string $title, ?string $description = null): OrderStatusLog
+    {
+        return OrderStatusLog::create([
+            'transaction_id' => $transaction->id,
+            'status' => $status,
+            'title' => $title,
+            'description' => $description,
+        ]);
+    }
+
     // Konfigurasi Midtrans SDK — dipanggil sebelum setiap operasi Midtrans.
     // SSL bypass hanya diaktifkan di environment local (localhost/XAMPP).
     
@@ -538,7 +582,8 @@ class CheckoutService
             Config::$curlOptions = [
                 CURLOPT_SSL_VERIFYHOST => 0,
                 CURLOPT_SSL_VERIFYPEER => 0,
-                CURLOPT_HTTPHEADER     => [], 
+                // Wajib non-empty array agar Midtrans SDK tidak menghapus header Authorization!
+                CURLOPT_HTTPHEADER     => ['X-App-Name: Al-Fazza-Bakery'],
             ];
         }
     }

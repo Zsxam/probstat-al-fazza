@@ -59,34 +59,49 @@ class TrackingController extends Controller
 
     private function findTransactionByCode(string $code): ?Transaction
     {
-        $upper = strtoupper($code);
+        $upper = strtoupper(trim($code));
+        if ($upper === '') {
+            return null;
+        }
 
-        // 1. Cari berdasarkan nomor invoice (case-insensitive)
+        // 1. Cari berdasarkan nomor invoice lengkap (case-insensitive)
         $tx = Transaction::with([
-            'details.product' => fn($q) => $q->withTrashed(),
+            'details.product' => fn ($q) => $q->withTrashed(),
             'statusLogs',
         ])
-        ->whereRaw('UPPER(invoice_number) = ?', [$upper])
-        ->first();
+            ->whereRaw('UPPER(invoice_number) = ?', [$upper])
+            ->first();
 
         if ($tx) {
             return $tx;
         }
 
-        // 2. Fallback: Cari berdasarkan nomor antrean hari ini (contoh: A-001)
-        return Transaction::with([
-            'details.product' => fn($q) => $q->withTrashed(),
-            'statusLogs',
-        ])
-        ->whereDate('created_at', Carbon::today())
-        ->whereRaw('UPPER(queue_number) = ?', [$upper])
-        ->latest('id')
-        ->first();
+        // 2. Fallback: Cari berdasarkan kode pendek QR hari ini (contoh: MRK-01 atau KLP-04)
+        $cleanCode = preg_replace('/^KODE\s*:\s*/i', '', $upper);
+        if (preg_match('/^[A-Z0-9]{3}-\d{2,4}$/', $cleanCode)) {
+            $qrTx = Transaction::with([
+                'details.product' => fn ($q) => $q->withTrashed(),
+                'statusLogs',
+            ])
+                ->where('order_type', 'qr')
+                ->where('invoice_number', 'like', '%-' . $cleanCode)
+                ->latest('id')
+                ->first();
+
+            if ($qrTx) {
+                return $qrTx;
+            }
+        }
+
+        return null;
     }
 
     private function formatTrackingPayload(Transaction $tx): array
     {
-        $isDeliveryOrder = in_array($tx->order_type, ['online', 'custom-order']) && $tx->dining_option !== 'pickup';
+        $isQrOrder = $tx->order_type === 'qr';
+        $isDeliveryOrder = in_array($tx->order_type, ['online', 'custom-order'], true)
+            && !empty(trim((string) $tx->delivery_address))
+            && stripos((string) $tx->delivery_address, 'Ambil di Toko') === false;
 
         $destLat = $tx->destination_lat ?? ($isDeliveryOrder ? self::DEFAULT_DEST_LAT : null);
         $destLng = $tx->destination_lng ?? ($isDeliveryOrder ? self::DEFAULT_DEST_LNG : null);
@@ -103,7 +118,7 @@ class TrackingController extends Controller
         $dynamicEtaMinutes = null;
         if ($courierLat !== null && $courierLng !== null && $destLat !== null && $destLng !== null) {
             $distanceKm = round($this->calculateHaversineKm((float) $courierLat, (float) $courierLng, (float) $destLat, (float) $destLng), 2);
-            // Asumsi kecepatan rata-rata motor di kota ~22 km/jam + 3 menit waktu serah terima
+            // Asumsi kecepatan rata-rata motor di kota ~22 km/jam + 3 menit serah terima
             $dynamicEtaMinutes = max(1, (int) ceil(($distanceKm / 22) * 60) + ($distanceKm > 0.1 ? 3 : 0));
         }
 
@@ -117,12 +132,13 @@ class TrackingController extends Controller
             ];
         })->values()->all();
 
-        // Fallback log jika transaksi lama belum punya statusLogs
         if (empty($logs)) {
             $logs[] = [
                 'status' => $tx->order_status,
-                'title' => 'Pesanan Tercatat (' . strtoupper($tx->order_status) . ')',
-                'description' => 'Pesanan tercatat di sistem Al-Fazza Bakery.',
+                'title' => 'Pesanan Tercatat (' . strtoupper(str_replace('_', ' ', (string) $tx->order_status)) . ')',
+                'description' => $isQrOrder
+                    ? 'Pesanan QR ' . ($tx->table_number ?? '') . ' tercatat di sistem kasir Al-Fazza Bakery.'
+                    : 'Pesanan tercatat di sistem Al-Fazza Bakery.',
                 'time' => $tx->created_at ? $tx->created_at->format('H:i') : '-',
                 'date' => $tx->created_at ? $tx->created_at->translatedFormat('d M Y') : '-',
             ];
@@ -139,14 +155,14 @@ class TrackingController extends Controller
         return [
             'found' => true,
             'invoice_number' => $tx->invoice_number,
-            'queue_number' => $tx->queue_number,
-            'order_type' => $tx->order_type,
-            'dining_option' => $tx->dining_option,
+            'short_code' => $isQrOrder ? $tx->short_code : null,
             'table_number' => $tx->table_number,
+            'order_type' => $tx->order_type,
             'payment_status' => $tx->payment_status,
             'payment_method' => $tx->payment_method,
             'order_status' => $tx->order_status,
             'is_sameday' => (bool) $tx->is_sameday,
+            'is_qr_order' => $isQrOrder,
             'is_delivery_order' => $isDeliveryOrder,
             'delivery_date' => $tx->delivery_date ? Carbon::parse($tx->delivery_date)->translatedFormat('d F Y') : null,
             'delivery_address' => $tx->delivery_address,
@@ -203,4 +219,3 @@ class TrackingController extends Controller
         return $earthRadius * $c;
     }
 }
-

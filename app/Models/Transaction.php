@@ -17,7 +17,16 @@ class Transaction extends Model
         'customer_email',
         'customer_phone', 
         'delivery_address',
-        'delivery_date', 
+        'delivery_date',
+        'is_sameday',
+        'estimated_arrival',
+        'courier_name',
+        'courier_phone',
+        'courier_lat',
+        'courier_lng',
+        'destination_lat',
+        'destination_lng',
+        'courier_updated_at',
         'notes',
         'order_type',
         'total_amount',
@@ -29,6 +38,15 @@ class Transaction extends Model
         'change_amount',
         'snap_token',
         'token',
+    ];
+
+    protected $casts = [
+        'is_sameday' => 'boolean',
+        'courier_lat' => 'float',
+        'courier_lng' => 'float',
+        'destination_lat' => 'float',
+        'destination_lng' => 'float',
+        'courier_updated_at' => 'datetime',
     ];
 
     public function details()
@@ -44,6 +62,13 @@ class Transaction extends Model
     public function pushSubscriptions()
     {
         return $this->hasMany(OrderPushSubscription::class, 'transaction_id');
+    }
+
+    public function statusLogs()
+    {
+        return $this->hasMany(OrderStatusLog::class, 'transaction_id')
+            ->orderBy('created_at', 'asc')
+            ->orderBy('id', 'asc');
     }
 
     /**

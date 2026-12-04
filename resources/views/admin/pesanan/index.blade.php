@@ -74,9 +74,14 @@
                         @endif
 
                         <span class="inline-block mt-1 py-1 px-1.5 rounded text-[11px] font-bold 
-                            {{ $p->order_type == 'custom-order' ? 'bg-purple-500 text-white' : ($p->order_type == 'kasir' ? 'bg-primary-brown text-white' : 'bg-blue-500 text-white') }}">
+                            {{ $p->order_type == 'custom-order' ? 'bg-purple-500 text-white' : ($p->order_type == 'kasir' ? 'bg-primary-brown text-white' : ($p->order_type == 'qr' ? 'bg-teal-600 text-white' : 'bg-blue-500 text-white')) }}">
                             {{ strtoupper($p->order_type) }}
                         </span>
+                        @if($p->is_sameday && in_array($p->order_type, ['online', 'custom-order']))
+                            <span class="inline-block mt-1 py-1 px-1.5 rounded text-[11px] font-bold bg-orange-500 text-white">
+                                <i class="fa-solid fa-bolt"></i> SAME-DAY
+                            </span>
+                        @endif
                     </td>
                     
                     <!-- Kolom 2: Info Pengiriman -->
@@ -146,6 +151,11 @@
                                 <option value="selesai" {{ $p->order_status == 'selesai' ? 'selected' : '' }}>Selesai</option>
                             </select>
                         </form>
+                        @if(in_array($p->order_type, ['online', 'custom-order']))
+                            <a href="{{ route('admin.pesanan.courier', $p->id) }}" class="mt-2 w-full bg-btn-navy hover:bg-btn-navy-hover text-white py-1.5 px-2.5 rounded text-xs font-bold inline-flex items-center justify-center gap-1.5 transition">
+                                <i class="fa-solid fa-map-location-dot"></i> Panel Kurir GPS
+                            </a>
+                        @endif
                     </td>
                 </tr>
                 @empty

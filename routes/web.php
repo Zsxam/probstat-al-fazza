@@ -5,6 +5,7 @@ use App\Http\Controllers\ProductController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\KasirController;
 use App\Http\Controllers\SelfOrderController;
+use App\Http\Controllers\TrackingController;
 use App\Http\Controllers\TransactionController;
 use App\Http\Controllers\PaymentCallbackController;
 use App\Http\Controllers\ReviewController;
@@ -24,6 +25,11 @@ use App\Http\Controllers\Kasir\SalesReportController as KasirSalesReportControll
 Route::get('/', [ProductController::class, 'index']);
 Route::get('/kategori', [ProductController::class, 'kategori']);
 Route::get('/detail/{id}', [ProductController::class, 'detail']);
+
+// RUTE TRACKING PESANAN LIVE (PUBLIC + SAME-DAY MAP)
+Route::get('/lacak', [TrackingController::class, 'index'])->name('tracking.index');
+Route::get('/lacak/{invoice}', [TrackingController::class, 'show'])->name('tracking.show');
+Route::get('/api/tracking/{invoice}', [TrackingController::class, 'apiStatus'])->name('api.tracking.status');
 
 // RUTE GUEST (Belum login)
 Route::middleware('guest')->group(function () {
@@ -59,9 +65,11 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
     Route::get('/admin/laporan/pdf', [ReportController::class, 'laporanPdf'])->name('admin.laporan.pdf');
     Route::get('/admin/laporan/excel', [ReportController::class, 'laporanExcel'])->name('admin.laporan.excel');
 
-    // Pesanan
+    // Pesanan & Panel Kurir Live Tracking
     Route::get('/admin/pesanan', [OrderController::class, 'pesananIndex'])->name('admin.pesanan.index');
     Route::put('/admin/pesanan/{id}/status', [OrderController::class, 'pesananUpdateStatus'])->name('admin.pesanan.updateStatus');
+    Route::get('/admin/pesanan/{id}/kurir', [OrderController::class, 'courierPanel'])->name('admin.pesanan.courier');
+    Route::post('/admin/pesanan/{id}/kurir/lokasi', [OrderController::class, 'updateCourierLocation'])->name('admin.pesanan.courier.location');
 });
 
 // RUTE KHUSUS KASIR (wajib login + role kasir)

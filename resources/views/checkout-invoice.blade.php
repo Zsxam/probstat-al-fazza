@@ -45,7 +45,12 @@
             @elseif($transaksi->order_type == 'online')
             <div class="flex justify-between border-b border-dashed border-border-medium pb-2 mb-2">
                 <span class="text-text-light">Jenis Pesanan</span>
-                <span class="bg-badge-blue text-white py-0.5 px-2 rounded text-xs font-bold">Web (Online)</span>
+                <div>
+                    <span class="bg-badge-blue text-white py-0.5 px-2 rounded text-xs font-bold">Web (Online)</span>
+                    @if($transaksi->is_sameday)
+                        <span class="bg-orange-500 text-white py-0.5 px-2 rounded text-xs font-bold ml-1"><i class="fa-solid fa-bolt"></i> Same-Day</span>
+                    @endif
+                </div>
             </div>
             @endif
             <div class="mb-3.5">
@@ -90,6 +95,10 @@
                     <i class="fa-solid fa-wallet"></i> LANJUTKAN PEMBAYARAN
                 </button>
             @endif
+
+            <a href="{{ route('tracking.index', ['invoice' => $transaksi->invoice_number]) }}" class="bg-btn-navy text-white p-3 rounded-lg no-underline font-bold transition-all duration-300 text-center block hover:bg-btn-navy-hover">
+                <i class="fa-solid fa-location-crosshairs"></i> Lacak Pesanan Live{{ $transaksi->is_sameday ? ' (Same-Day Map)' : '' }}
+            </a>
 
             <a href="/" class="bg-primary-brown text-white p-3 rounded-lg no-underline font-bold transition-all duration-300 text-center block hover:bg-dark-brown">
                 <i class="fa-solid fa-house"></i> Kembali ke Beranda

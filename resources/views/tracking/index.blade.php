@@ -11,7 +11,7 @@
                 <i class="fa-solid fa-location-crosshairs"></i> LIVE ORDER TRACKING & SAME-DAY MAP
             </span>
             <h1 class="text-2xl md:text-4xl font-extrabold text-dark-brown m-0 mb-2">Lacak Pesanan Anda</h1>
-            <p class="text-text-muted text-sm md:text-base m-0">Masukkan Nomor Invoice (contoh: <strong>ALF-...</strong> / <strong>KIO-...</strong>) atau Nomor Antrean hari ini (contoh: <strong>A-001</strong>).</p>
+            <p class="text-text-muted text-sm md:text-base m-0">Masukkan Nomor Invoice (<strong>ALF-...</strong> / <strong>CST-...</strong> / <strong>QR-...</strong>) atau Kode Pendek QR (contoh: <strong>MRK-01</strong>).</p>
         </div>
 
         <form action="{{ route('tracking.index') }}" method="GET" class="flex flex-col sm:flex-row gap-3 max-w-2xl mx-auto">
@@ -21,7 +21,7 @@
                     type="text"
                     name="invoice"
                     value="{{ $query }}"
-                    placeholder="Masukkan No. Invoice atau No. Antrean..."
+                    placeholder="Masukkan No. Invoice atau Kode Pesanan QR..."
                     required
                     class="w-full pl-11 pr-4 py-3.5 border-2 border-border-medium rounded-xl text-base outline-none focus:border-primary-brown transition"
                 >
@@ -36,7 +36,7 @@
         <div class="bg-bg-danger-light border-l-4 border-danger text-text-danger-dark p-6 rounded-xl shadow-sm text-center">
             <i class="fa-solid fa-circle-exclamation text-4xl mb-3"></i>
             <h3 class="text-lg font-bold m-0 mb-1">Pesanan Tidak Ditemukan</h3>
-            <p class="m-0 text-sm">Nomor invoice atau antrean <strong>"{{ $query }}"</strong> tidak ditemukan. Periksa kembali penulisan kode pesanan Anda.</p>
+            <p class="m-0 text-sm">Nomor invoice atau kode pesanan <strong>"{{ $query }}"</strong> tidak ditemukan. Periksa kembali penulisan kode pesanan Anda.</p>
         </div>
     @elseif($transaction && $trackingPayload)
         <!-- Live Tracking Dashboard -->
@@ -50,21 +50,21 @@
                             <span id="live-indicator" class="inline-flex items-center gap-1.5 bg-green-50 text-green-700 border border-green-200 px-2.5 py-0.5 rounded-full text-xs font-bold">
                                 <span class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span> LIVE AUTO-UPDATE
                             </span>
-                            @if($transaction->is_sameday && $transaction->order_type !== 'self-order')
+                            @if($transaction->is_sameday && $transaction->order_type !== 'qr')
                                 <span class="inline-flex items-center gap-1 bg-orange-100 text-orange-700 border border-orange-200 px-2.5 py-0.5 rounded-full text-xs font-bold">
                                     <i class="fa-solid fa-bolt"></i> SAME-DAY DELIVERY
                                 </span>
                             @endif
-                            @if($transaction->order_type === 'self-order')
+                            @if($transaction->order_type === 'qr')
                                 <span class="inline-flex items-center gap-1 bg-teal-100 text-teal-800 border border-teal-200 px-2.5 py-0.5 rounded-full text-xs font-bold">
-                                    <i class="fa-solid fa-utensils"></i> SELF-ORDER ({{ strtoupper($transaction->dining_option ?? 'DINE-IN') }})
+                                    <i class="fa-solid fa-qrcode"></i> QR SELF-ORDER ({{ $transaction->table_number ?? 'Dine-In' }})
                                 </span>
                             @endif
                         </div>
                         <h2 class="text-2xl md:text-3xl font-extrabold text-dark-brown m-0">
                             {{ $transaction->invoice_number }}
-                            @if($transaction->queue_number)
-                                <span class="ml-2 text-lg bg-primary-brown text-white px-3 py-1 rounded-lg align-middle">Antrean {{ $transaction->queue_number }}</span>
+                            @if($trackingPayload['short_code'])
+                                <span class="ml-2 text-base bg-primary-brown text-white px-3 py-1 rounded-lg align-middle">Kode: {{ $trackingPayload['short_code'] }}</span>
                             @endif
                         </h2>
                         <p class="text-xs text-text-light mt-1 mb-0">Pemesan: <strong>{{ $trackingPayload['customer_name'] }}</strong> • Dibuat: {{ $trackingPayload['created_at'] }}</p>
@@ -82,14 +82,20 @@
                     </div>
                 </div>
 
-                <!-- 4-Step Visual Progress Bar -->
+                <!-- Rejected Banner (Khusus jika pesanan QR ditolak) -->
+                <div id="rejected-banner" class="{{ $transaction->order_status === 'ditolak' ? '' : 'hidden' }} bg-bg-danger-light border-l-4 border-danger text-text-danger-dark p-4 rounded-xl mb-5 font-bold text-sm">
+                    <i class="fa-solid fa-circle-xmark"></i> Mohon maaf, pesanan ini telah dibatalkan / ditolak oleh kasir.
+                </div>
+
+                <!-- Visual Progress Stepper -->
                 @php
-                    $isSelfOrder = $transaction->order_type === 'self-order';
-                    $steps = $isSelfOrder
+                    $isQr = $transaction->order_type === 'qr';
+                    $steps = $isQr
                         ? [
                             ['key' => 'baru', 'label' => 'Pesanan Masuk', 'icon' => 'fa-receipt'],
-                            ['key' => 'diproses', 'label' => 'Sedang Disiapkan', 'icon' => 'fa-fire-burner'],
-                            ['key' => 'dikirim', 'label' => 'Siap Diambil', 'icon' => 'fa-bell-concierge'],
+                            ['key' => 'dikonfirmasi', 'label' => 'Dikonfirmasi', 'icon' => 'fa-clipboard-check'],
+                            ['key' => 'diproses', 'label' => 'Sedang Diproses', 'icon' => 'fa-fire-burner'],
+                            ['key' => 'siap_disajikan', 'label' => 'Siap Disajikan', 'icon' => 'fa-bell-concierge'],
                             ['key' => 'selesai', 'label' => 'Selesai', 'icon' => 'fa-circle-check'],
                         ]
                         : [
@@ -100,12 +106,12 @@
                         ];
                 @endphp
 
-                <div class="relative pt-2 pb-4">
-                    <div class="hidden sm:block absolute top-8 left-[12%] right-[12%] h-1.5 bg-gray-200 rounded-full z-0">
+                <div class="relative pt-2 pb-4" id="stepper-container">
+                    <div class="hidden sm:block absolute top-8 left-[10%] right-[10%] h-1.5 bg-gray-200 rounded-full z-0">
                         <div id="stepper-progress-bar" class="h-full bg-primary-brown rounded-full transition-all duration-500" style="width: 0%;"></div>
                     </div>
 
-                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 relative z-10">
+                    <div class="grid grid-cols-2 {{ $isQr ? 'sm:grid-cols-5' : 'sm:grid-cols-4' }} gap-4 relative z-10">
                         @foreach($steps as $idx => $step)
                             <div class="step-item flex flex-col items-center text-center" data-step-index="{{ $idx }}" data-step-key="{{ $step['key'] }}">
                                 <div class="step-circle w-12 h-12 rounded-full flex items-center justify-center text-lg font-bold border-4 border-white shadow-md transition-all duration-300 bg-gray-200 text-gray-500">
@@ -118,7 +124,7 @@
                 </div>
             </div>
 
-            <!-- Live Map Card (Khusus Pesanan Online / Custom Delivery — Option B) -->
+            <!-- Live Map Card (Khusus Pesanan Online / Custom Delivery) -->
             @if($trackingPayload['is_delivery_order'])
                 <div class="bg-white rounded-2xl overflow-hidden shadow-[0_4px_20px_rgba(0,0,0,0.06)] border border-border-cream">
                     <div class="bg-dark-brown text-white px-6 py-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
@@ -231,10 +237,10 @@
             </div>
             <div class="bg-white p-6 rounded-xl border border-border-cream shadow-sm text-center">
                 <div class="w-12 h-12 rounded-full bg-teal-100 text-teal-700 flex items-center justify-center text-xl mx-auto mb-3">
-                    <i class="fa-solid fa-ticket"></i>
+                    <i class="fa-solid fa-qrcode"></i>
                 </div>
-                <h4 class="font-bold text-dark-brown m-0 mb-1.5">Dukung Antrean Kiosk</h4>
-                <p class="text-xs text-text-muted m-0">Pelanggan Self-Order juga bisa melacak progres antrean langsung menggunakan nomor antrean (A-001).</p>
+                <h4 class="font-bold text-dark-brown m-0 mb-1.5">Dukung Pesanan QR Meja</h4>
+                <p class="text-xs text-text-muted m-0">Pelanggan QR Self-Order juga bisa melacak progres pesanan memakai Kode Pendek (contoh: MRK-01).</p>
             </div>
         </div>
     @endif
@@ -245,7 +251,9 @@
 <script>
     const INITIAL_DATA = @json($trackingPayload);
     const TRACK_API_URL = "{{ route('api.tracking.status', ['invoice' => $transaction->invoice_number]) }}";
-    const STATUS_ORDER = ['baru', 'diproses', 'dikirim', 'selesai'];
+    const STATUS_ORDER = INITIAL_DATA.is_qr_order
+        ? ['baru', 'dikonfirmasi', 'diproses', 'siap_disajikan', 'selesai']
+        : ['baru', 'diproses', 'dikirim', 'selesai'];
 
     let map = null;
     let storeMarker = null;
@@ -254,8 +262,13 @@
     let routeLine = null;
 
     function updateStepper(orderStatus) {
-        const currentIdx = Math.max(0, STATUS_ORDER.indexOf(orderStatus));
-        const percent = (currentIdx / (STATUS_ORDER.length - 1)) * 100;
+        const rejBanner = document.getElementById('rejected-banner');
+        if (rejBanner) {
+            rejBanner.classList.toggle('hidden', orderStatus !== 'ditolak');
+        }
+
+        const currentIdx = orderStatus === 'ditolak' ? -1 : Math.max(0, STATUS_ORDER.indexOf(orderStatus));
+        const percent = currentIdx < 0 ? 0 : (currentIdx / (STATUS_ORDER.length - 1)) * 100;
         const bar = document.getElementById('stepper-progress-bar');
         if (bar) bar.style.width = percent + '%';
 
@@ -264,10 +277,10 @@
             const circle = el.querySelector('.step-circle');
             const label = el.querySelector('.step-label');
 
-            if (idx < currentIdx) {
+            if (currentIdx >= 0 && idx < currentIdx) {
                 circle.className = 'step-circle w-12 h-12 rounded-full flex items-center justify-center text-lg font-bold border-4 border-white shadow-md transition-all duration-300 bg-success text-white';
                 label.className = 'step-label mt-2.5 text-xs md:text-sm font-bold text-success transition-colors';
-            } else if (idx === currentIdx) {
+            } else if (currentIdx >= 0 && idx === currentIdx) {
                 circle.className = 'step-circle w-12 h-12 rounded-full flex items-center justify-center text-lg font-bold border-4 border-white shadow-lg transition-all duration-300 bg-primary-brown text-white scale-110 ring-4 ring-primary-brown/25';
                 label.className = 'step-label mt-2.5 text-xs md:text-sm font-extrabold text-dark-brown transition-colors';
             } else {
@@ -337,12 +350,10 @@
     function applyTrackingUpdate(data) {
         updateStepper(data.order_status);
 
-        // Update sync timestamp
         const now = new Date();
         const syncEl = document.getElementById('last-sync-time');
         if (syncEl) syncEl.textContent = now.toLocaleTimeString('id-ID', { hour12: false });
 
-        // Update payment badge
         const payBadge = document.getElementById('payment-badge');
         if (payBadge) {
             const label = data.payment_status === 'success' ? 'LUNAS' : data.payment_status.toUpperCase();
@@ -353,13 +364,14 @@
             );
         }
 
-        // Update ETA & distance
         const etaText = document.getElementById('eta-text');
         const distText = document.getElementById('distance-text');
 
         if (data.order_status === 'selesai') {
             if (etaText) etaText.textContent = 'Pesanan telah selesai & diterima!';
             if (distText) distText.textContent = 'Sudah tiba di tujuan';
+        } else if (data.order_status === 'ditolak') {
+            if (etaText) etaText.textContent = 'Pesanan dibatalkan';
         } else if (data.order_status === 'dikirim' && data.distance_km !== null) {
             if (etaText) etaText.textContent = `Estimasi tiba ~${data.dynamic_eta_minutes} menit (${data.distance_km} km)`;
             if (distText) distText.textContent = `Jarak kurir: ${data.distance_km} km (~${data.dynamic_eta_minutes} mnt)`;
@@ -368,13 +380,11 @@
             if (distText) distText.textContent = data.order_status === 'diproses' ? 'Sedang disiapkan di dapur' : 'Menunggu kurir berangkat';
         }
 
-        // Update courier name
         const courierNameEl = document.getElementById('courier-name-display');
         if (courierNameEl && data.courier?.name) {
             courierNameEl.textContent = data.courier.name;
         }
 
-        // Update map markers
         if (map && data.is_delivery_order) {
             const storeLatLng = [data.store.lat, data.store.lng];
             const destLatLng = [data.destination.lat, data.destination.lng];
@@ -391,7 +401,6 @@
             }
         }
 
-        // Update Timeline logs
         const logsContainer = document.getElementById('timeline-logs');
         if (logsContainer && Array.isArray(data.logs)) {
             const reversed = [...data.logs].reverse();
@@ -416,7 +425,6 @@
         initMap(INITIAL_DATA);
         applyTrackingUpdate(INITIAL_DATA);
 
-        // Auto-poll every 5 seconds for live real-time tracking
         setInterval(async () => {
             try {
                 const res = await fetch(TRACK_API_URL, { headers: { 'Accept': 'application/json' } });
@@ -432,4 +440,3 @@
 </script>
 @endif
 @endsection
-
