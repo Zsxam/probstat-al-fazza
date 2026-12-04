@@ -19,24 +19,29 @@ class KasirController extends Controller
 
     public function index()
     {
-        $products = Product::where('stok', '>', 0)->get();
+        $products = Product::where('stok', '>', 0)
+            ->where('is_available', true)
+            ->get();
         return view('kasir.pos', compact('products'));
     }
 
     public function prosesPos(Request $request)
     {
-        // Validasi dasar input form kasir
+        // Validasi dasar input form kasir (khusus pembayaran non-tunai)
         $request->validate([
             'cart_data'      => 'required|string',
-            'payment_method' => 'required|string|in:Cash,QRIS,Transfer',
-            'amount_paid'    => 'required|numeric|min:0',
-            'change_amount'  => 'required|numeric|min:0',
+            'payment_method' => 'required|string|in:QRIS,Transfer',
         ]);
 
         $cartData = json_decode($request->cart_data, true);
 
         // Cek apakah JSON valid dan tidak kosong
         if (!is_array($cartData) || count($cartData) === 0) {
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'error' => 'Data keranjang tidak valid atau kosong. Silakan tambahkan produk terlebih dahulu.'
+                ], 422);
+            }
             return redirect()->back()->with('error', 'Data keranjang tidak valid atau kosong. Silakan tambahkan produk terlebih dahulu.');
         }
 
@@ -50,17 +55,28 @@ class KasirController extends Controller
             $customerData,
             'kasir',
             $request->payment_method,
-            $request->amount_paid,
-            $request->change_amount, // The service doesn't fully validate this right now, we can pass it
-            'success'
+            0,
+            0,
+            'pending'
         );
+
+        // Request Midtrans
+        if ($request->ajax() || $request->wantsJson()) {
+            if (!$result['success']) {
+                return response()->json(['error' => $result['message']], 500);
+            }
+            return response()->json([
+                'snap_token' => $result['snap_token'],
+                'transaction_id' => $result['transaction']->id
+            ]);
+        }
 
         if (!$result['success']) {
             return redirect()->back()->with('error', $result['message']);
         }
 
         return redirect()->route('kasir.selesai', $result['transaction']->id)
-                        ->with('success', 'Transaksi berhasil disimpan!'); 
+                        ->with('success', 'Transaksi berhasil disimpan!');
     }
 
     public function selesai($id)
@@ -74,14 +90,14 @@ class KasirController extends Controller
         $transaksi = Transaction::with('details.product')->findOrFail($id);
         
         // Menghitung tinggi kertas secara dinamis berdasarkan jumlah produk
-        $baseHeight = 270; // Tinggi dasar untuk header, info kasir, total, dan footer
-        $itemHeight = 35; // Tinggi perkiraan untuk setiap baris produk
+        $baseHeight = 270;
+        $itemHeight = 35; 
         $totalItems = $transaksi->details->count();
         
         $dynamicHeight = $baseHeight + ($totalItems * $itemHeight);
         
         $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('kasir.struk_pdf', compact('transaksi'));
-        $pdf->setPaper([0, 0, 226, $dynamicHeight], 'portrait'); // Custom width 80mm, dynamic height
+        $pdf->setPaper([0, 0, 226, $dynamicHeight], 'portrait'); 
         
         return $pdf->stream('Struk_Pembayaran_' . $transaksi->invoice_number . '.pdf');
     }

@@ -11,7 +11,7 @@ class AuthController extends Controller
     // 1. Menampilkan halaman form login
     public function showLogin()
     {
-        return view('login'); // Nanti kita buat file login.blade.php
+        return view('login');
     }
 
     // 2. Memproses data dari form login
@@ -25,7 +25,7 @@ class AuthController extends Controller
 
         // Coba login dengan Auth::attempt
         if (Auth::attempt($credentials)) {
-            // Jika berhasil, perbarui sesi agar aman dari serangan hacker
+            // Jika berhasil, perbarui sesi 
             $request->session()->regenerate();
 
             // Cek role user yang baru saja login
@@ -34,8 +34,13 @@ class AuthController extends Controller
             if ($role === 'admin') {
                 return redirect()->route('admin.dashboard');
             } elseif ($role === 'kasir') {
-                return redirect()->route('kasir.pos');
+                return redirect()->route('kasir.dashboard');
             }
+
+            // Role tidak dikenali: akhiri sesi agar tidak tertahan di halaman login
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
         }
 
         // Jika email/password salah, kembalikan ke halaman login bawa pesan error

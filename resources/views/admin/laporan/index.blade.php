@@ -80,6 +80,8 @@
                     <td class="py-3 px-4 border-b border-border-light align-middle">
                         @if($t->order_type == 'kasir')
                             <span class="text-primary-brown font-bold"><i class="fa-solid fa-store"></i> Kasir (Offline)</span>
+                        @elseif($t->order_type == 'qr')
+                            <span class="text-emerald-700 font-bold"><i class="fa-solid fa-qrcode"></i> QR Self-Order ({{ $t->table_number ?? 'Meja 01' }})</span>
                         @elseif($t->order_type == 'custom-order')
                             <span class="text-purple-500 font-bold"><i class="fa-solid fa-cake-candles"></i> Custom Cake</span>
                             <br>

@@ -12,6 +12,13 @@ class Product extends Model
 
     protected $guarded = ['id'];
 
+    protected function casts(): array
+    {
+        return [
+            'is_available' => 'boolean',
+        ];
+    }
+
     public function details()
     {
         return $this->hasMany(TransactionDetail::class);

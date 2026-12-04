@@ -13,11 +13,15 @@ class ProductController extends Controller
         $products = Product::latest()->limit(6)->get(); 
 
         // Ambil 4 produk terlaris berdasarkan total qty terjual (via TransactionDetail).
-        // Menggunakan withSum() agar kompatibel dengan MySQL strict mode (no GROUP BY issue).
-        $terlaris = Product::withSum('details as total_terjual', 'qty')
-            ->orderByDesc('total_terjual')
-            ->limit(4)
-            ->get();
+        $terlaris = Product::withSum(['details as total_terjual' => function ($query) {
+            // Hanya hitung transaksi yang statusnya 'success'
+            $query->whereHas('transaction', function ($q) {
+                $q->where('payment_status', 'success');
+            });
+        }], 'qty')
+        ->get() 
+        ->sortByDesc('total_terjual')
+        ->take(4);
 
             // foreach($products as $p) {
             //     if($p->nama == 'Cheese Cake') { // Ganti dengan nama produk yang diminta

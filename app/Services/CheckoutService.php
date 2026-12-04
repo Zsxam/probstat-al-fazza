@@ -45,6 +45,10 @@ class CheckoutService
                     throw new Exception('Stok ' . $product->nama . ' tidak mencukupi! Sisa stok: ' . $product->stok);
                 }
 
+                if ($product->is_available === false) {
+                    throw new Exception('Produk ' . $product->nama . ' sedang tidak tersedia.');
+                }
+
                 $subtotal = $product->harga * $qty;
                 $serverGrandTotal += $subtotal;
 
@@ -83,8 +87,7 @@ class CheckoutService
                 ]);
 
                 // Untuk order kasir: langsung kurangi stok karena pembayaran tunai/langsung
-                // Untuk order online: stok BELUM dikurangi di sini.
-                // Stok akan dikurangi oleh handleMidtransCallback saat status menjadi 'success'.
+                // Untuk order online: stok BELUM dikurangi di sini. (Stok akan dikurangi oleh handleMidtransCallback saat status menjadi 'success')
                 if ($orderType === 'kasir') {
                     $product = Product::find($vItem['product_id']);
                     $product->decrement('stok', $vItem['qty']);
@@ -99,8 +102,7 @@ class CheckoutService
             }
 
             $snapToken = null;
-            if ($orderType !== 'kasir') {
-                
+            if ($orderType !== 'kasir' || $paymentMethod !== 'Cash') {
                 $this->configureMidtrans();
 
                 $params = [
@@ -148,6 +150,240 @@ class CheckoutService
                 'message' => $e->getMessage()
             ];
         }
+    }
+
+    public function processQrOrder(array $items, string $tableNumber, string $paymentMethod, ?string $customerName = null, ?string $notes = null): array
+    {
+        DB::beginTransaction();
+        try {
+            if (empty($items)) {
+                throw new Exception('Keranjang pesanan kosong!');
+            }
+
+            $todayPrefix = 'QR-' . date('Ymd') . '-';
+            $dailySeq = Transaction::where('invoice_number', 'like', $todayPrefix . '%')
+                ->lockForUpdate()
+                ->count() + 1;
+            $lettersPool = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+            do {
+                $alpha = $lettersPool[random_int(0, strlen($lettersPool) - 1)]
+                    . $lettersPool[random_int(0, strlen($lettersPool) - 1)]
+                    . $lettersPool[random_int(0, strlen($lettersPool) - 1)];
+                $shortCode = $alpha . '-' . str_pad((string) $dailySeq, 2, '0', STR_PAD_LEFT);
+                $existsToday = Transaction::where('invoice_number', 'like', $todayPrefix . '%-' . $shortCode)->exists();
+                if ($existsToday) {
+                    $dailySeq++;
+                }
+            } while ($existsToday);
+
+            $invoice = 'QR-' . date('Ymd-His') . '-' . $shortCode;
+            $serverGrandTotal = 0;
+            $validItems = [];
+
+            foreach ($items as $item) {
+                if (!isset($item['id'])) {
+                    throw new Exception('Format keranjang pesanan tidak valid.');
+                }
+
+                $product = Product::where('id', $item['id'])->lockForUpdate()->first();
+                if (!$product) {
+                    throw new Exception('Produk tidak ditemukan!');
+                }
+
+                $qty = (int) ($item['qty'] ?? $item['quantity'] ?? 1);
+                if ($qty < 1) {
+                    throw new Exception('Jumlah pesanan minimal 1 pcs.');
+                }
+
+                if ($product->stok < $qty) {
+                    throw new Exception('Stok ' . $product->nama . ' tidak mencukupi! Sisa stok: ' . $product->stok);
+                }
+
+                if ($product->is_available === false) {
+                    throw new Exception('Produk ' . $product->nama . ' sedang tidak tersedia.');
+                }
+
+                $subtotal = $product->harga * $qty;
+                $serverGrandTotal += $subtotal;
+
+                $validItems[] = [
+                    'product_id' => $product->id,
+                    'qty' => $qty,
+                    'price' => $product->harga,
+                    'subtotal' => $subtotal,
+                ];
+            }
+
+            $token = \Illuminate\Support\Str::random(32);
+            $finalCustomerName = trim((string) $customerName) !== '' ? trim((string) $customerName) : 'Pelanggan ' . $tableNumber;
+            $finalNotes = trim((string) $notes) !== '' ? trim((string) $notes) : '-';
+
+            $transaction = Transaction::create([
+                'invoice_number' => $invoice,
+                'user_id' => null,
+                'customer_name' => $finalCustomerName,
+                'table_number' => $tableNumber,
+                'delivery_address' => 'Makan di Tempat (' . $tableNumber . ')',
+                'notes' => $finalNotes,
+                'order_type' => 'qr',
+                'total_amount' => $serverGrandTotal,
+                'payment_status' => 'pending',
+                'order_status' => 'baru',
+                'payment_method' => $paymentMethod,
+                'amount_paid' => 0,
+                'change_amount' => 0,
+                'token' => $token,
+            ]);
+
+            foreach ($validItems as $vItem) {
+                TransactionDetail::create([
+                    'transaction_id' => $transaction->id,
+                    'product_id' => $vItem['product_id'],
+                    'qty' => $vItem['qty'],
+                    'price' => $vItem['price'],
+                    'subtotal' => $vItem['subtotal'],
+                ]);
+
+                $product = Product::find($vItem['product_id']);
+                $product->decrement('stok', $vItem['qty']);
+
+                InventoryLog::create([
+                    'product_id' => $product->id,
+                    'tipe' => 'keluar',
+                    'jumlah' => $vItem['qty'],
+                    'keterangan' => 'Pesanan QR ' . $tableNumber . ' (' . $invoice . ')',
+                ]);
+            }
+
+            $snapToken = null;
+            if ($paymentMethod !== 'Bayar di Kasir') {
+                $this->configureMidtrans();
+
+                $params = [
+                    'transaction_details' => [
+                        'order_id' => $invoice,
+                        'gross_amount' => (int) $serverGrandTotal,
+                    ],
+                    'customer_details' => [
+                        'first_name' => $finalCustomerName,
+                    ],
+                ];
+
+                $snapToken = Snap::getSnapToken($params);
+                $transaction->update(['snap_token' => $snapToken]);
+            }
+
+            DB::commit();
+
+            return [
+                'success' => true,
+                'transaction' => $transaction,
+                'snap_token' => $snapToken,
+                'invoice' => $invoice,
+                'token' => $token,
+            ];
+        } catch (Exception $e) {
+            DB::rollBack();
+            return [
+                'success' => false,
+                'message' => $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
+     * Terima pembayaran pesanan QR secara atomik & idempoten (anti klik ganda).
+     * Untuk metode "Bayar di Kasir": sekali klik langsung mengubah payment_status = success dan order_status = diproses.
+     */
+    public function acceptCashierPayment(Transaction $transaction, ?int $kasirId = null): array
+    {
+        $becameDiproses = false;
+
+        $result = DB::transaction(function () use ($transaction, $kasirId, &$becameDiproses) {
+            $locked = Transaction::lockForUpdate()->findOrFail($transaction->id);
+
+            if ($locked->order_status === 'ditolak' || $locked->payment_status === 'failed') {
+                return ['status' => 'rejected', 'transaction' => $locked];
+            }
+
+            if ($locked->payment_status === 'success') {
+                return ['status' => 'already_paid', 'transaction' => $locked];
+            }
+
+            $updates = [
+                'payment_status' => 'success',
+                'amount_paid' => $locked->total_amount,
+                'user_id' => $kasirId,
+            ];
+
+            if ($locked->payment_method === 'Bayar di Kasir' && in_array($locked->order_status, ['baru', 'dikonfirmasi'], true)) {
+                $updates['order_status'] = 'diproses';
+                $becameDiproses = true;
+            }
+
+            $locked->update($updates);
+
+            return ['status' => 'processed', 'transaction' => $locked->fresh()];
+        });
+
+        if ($becameDiproses && $result['status'] === 'processed') {
+            app(WebPushService::class)->notifyOrderStatusChanged($result['transaction'], 'diproses');
+        }
+
+        return $result;
+    }
+
+    public function rejectQrOrder(Transaction $transaction): bool
+    {
+        $cancelled = DB::transaction(function () use ($transaction) {
+            $locked = Transaction::with('details')->lockForUpdate()->findOrFail($transaction->id);
+
+            if ($locked->order_status === 'ditolak' || $locked->payment_status === 'failed' || $locked->payment_status === 'success' || $locked->order_status === 'selesai') {
+                return false;
+            }
+
+            $invoiceTag = '(' . $locked->invoice_number . ')';
+            $wasDeducted = InventoryLog::where('tipe', 'keluar')
+                ->where('keterangan', 'like', '%' . $invoiceTag . '%')
+                ->exists();
+            $alreadyRestored = InventoryLog::where('tipe', 'masuk')
+                ->where('keterangan', 'like', '%' . $invoiceTag . '%')
+                ->exists();
+
+            if ($wasDeducted && !$alreadyRestored) {
+                foreach ($locked->details as $detail) {
+                    $product = Product::where('id', $detail->product_id)->lockForUpdate()->first();
+                    if ($product) {
+                        $product->increment('stok', $detail->qty);
+
+                        InventoryLog::create([
+                            'product_id' => $product->id,
+                            'tipe' => 'masuk',
+                            'jumlah' => $detail->qty,
+                            'keterangan' => 'Pengembalian Stok - Pesanan QR Ditolak (' . $locked->invoice_number . ')',
+                        ]);
+                    }
+                }
+            }
+
+            $updateData = ['order_status' => 'ditolak'];
+            if ($locked->payment_status === 'pending') {
+                $updateData['payment_status'] = 'failed';
+            }
+
+            $locked->update($updateData);
+
+            return true;
+        });
+
+        if ($cancelled) {
+            $fresh = Transaction::find($transaction->id);
+            if ($fresh) {
+                app(WebPushService::class)->notifyOrderStatusChanged($fresh, 'ditolak');
+            }
+        }
+
+        return $cancelled;
     }
 
     public function processCustomOrder($data, $invoice, $totalAmount)
@@ -261,8 +497,6 @@ class CheckoutService
                 $transaksi->update(['payment_status' => 'pending']);
             } else if ($transaction == 'deny' || $transaction == 'expire' || $transaction == 'cancel') {
                 $transaksi->update(['payment_status' => 'failed']);
-                // Untuk order online: stok tidak perlu dikembalikan karena memang belum pernah dikurangi.
-                // (Pengurangan stok hanya terjadi saat settlement/capture sukses di atas)
             }
 
             if ($transaksi->customer_email && in_array($transaksi->payment_status, ['success', 'failed'])) {
@@ -288,10 +522,9 @@ class CheckoutService
         }
     }
 
-    /**
-     * Konfigurasi Midtrans SDK — dipanggil sebelum setiap operasi Midtrans.
-     * SSL bypass hanya diaktifkan di environment local (localhost/XAMPP).
-     */
+    // Konfigurasi Midtrans SDK — dipanggil sebelum setiap operasi Midtrans.
+    // SSL bypass hanya diaktifkan di environment local (localhost/XAMPP).
+    
     private function configureMidtrans()
     {
         Config::$serverKey    = config('midtrans.server_key');
@@ -305,15 +538,15 @@ class CheckoutService
             Config::$curlOptions = [
                 CURLOPT_SSL_VERIFYHOST => 0,
                 CURLOPT_SSL_VERIFYPEER => 0,
-                CURLOPT_HTTPHEADER     => [], // Fix bug SDK Midtrans (Undefined array key 10023)
+                CURLOPT_HTTPHEADER     => [], 
             ];
         }
     }
 
-    /**
-     * Kurangi stok produk setelah pembayaran online dikonfirmasi sukses oleh Midtrans.
-     * Dipanggil dari handleMidtransCallback saat status settlement atau capture+success.
-     */
+    
+    // Kurangi stok produk setelah pembayaran online dikonfirmasi sukses oleh Midtrans.
+    // Dipanggil dari handleMidtransCallback saat status settlement atau capture+success.
+    
     private function kurangiStokOnline($transaksi, $order_id)
     {
         $details = TransactionDetail::where('transaction_id', $transaksi->id)->get();

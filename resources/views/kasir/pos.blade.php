@@ -8,11 +8,20 @@
     <link rel="icon" type="image/x-icon" href="{{ asset('assets/img/logo.png') }}">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.1/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <script type="text/javascript"
+            src="{{ config('midtrans.is_production') ? 'https://app.midtrans.com/snap/snap.js' : 'https://app.sandbox.midtrans.com/snap/snap.js' }}"
+            data-client-key="{{ config('midtrans.client_key') }}"></script>
 </head>
 <body class="bg-bg-gray flex flex-col h-screen overflow-hidden">
 
     <header class="bg-dark-brown text-white py-4 px-5 flex justify-between items-center shadow-[0_2px_10px_rgba(0,0,0,0.1)] z-10">
-        <h2 class="m-0"><i class="fa-solid fa-cash-register"></i> POS Al-Fazza</h2>
+        <div class="flex items-center gap-3">
+            <a href="{{ route('kasir.dashboard') }}" class="bg-primary-brown text-white no-underline py-1.5 px-3 rounded-[5px] text-sm font-bold hover:opacity-90 transition">
+                <i class="fa-solid fa-arrow-left"></i> Dashboard
+            </a>
+            <h2 class="m-0"><i class="fa-solid fa-cash-register"></i> POS Al-Fazza</h2>
+        </div>
         <!-- Desktop Actions -->
         <div class="hidden md:flex items-center gap-4">
             <span><i class="fa-solid fa-user-tie"></i> Kasir: <strong>{{ Auth::user()->name ?? 'Kasir Tamu' }}</strong></span>
@@ -72,10 +81,7 @@
                     @csrf
                     <input type="hidden" name="cart_data" id="cart-data-input">
                     <input type="hidden" name="payment_method" id="input-method">
-                    <input type="hidden" name="amount_paid" id="input-paid">
-                    <input type="hidden" name="change_amount" id="input-change">
 
-                    
                     <button type="button" class="w-full bg-text-success text-white border-none p-4 rounded-lg text-lg font-bold cursor-pointer transition duration-300 hover:bg-success" onclick="openModal()"><i class="fa-solid fa-money-bill-wave"></i> PROSES PEMBAYARAN</button>
                 </form>
             </div>
@@ -89,53 +95,33 @@
         <i class="fa-solid fa-shopping-cart text-xl"></i>
         <span id="fab-cart-count" class="absolute -top-1 -right-1 bg-danger text-white text-xs py-0.5 px-1.5 rounded-full font-bold">0</span>
     </button>
-       <div id="payment-modal" class="hidden fixed inset-0 bg-black/60 z-[2000] justify-center items-center">
-        <div class="bg-white p-6 rounded-[10px] w-[90%] max-w-lg shadow-[0_10px_30px_rgba(0,0,0,0.2)]">
+    <div id="payment-modal" class="hidden fixed inset-0 bg-black/60 z-[2000] justify-center items-center p-4">
+        <div class="bg-white p-6 rounded-[10px] w-[90%] max-w-lg shadow-[0_10px_30px_rgba(0,0,0,0.2)] max-h-[90vh] overflow-y-auto">
             <h3 class="mb-4 border-b-2 border-border-light pb-2.5">Detail Pembayaran</h3>
-            <div class="text-lg mb-5 flex justify-between">
+            <div class="text-lg mb-4 flex justify-between items-center">
                 <span>Total Tagihan:</span>
                 <strong id="modal-total-text" class="text-danger">Rp 0</strong>
             </div>
 
             <div class="mb-4">
-                <label class="block font-bold mb-1">Metode Pembayaran</label>
-                <select id="modal-method" class="w-full py-3 px-5 border border-border-medium rounded-lg text-base outline-none transition duration-300 focus:border-primary-brown focus:ring-2 focus:ring-primary-brown/20 mb-0" onchange="toggleCashInput()">
-                    <option value="Cash">Tunai (Cash)</option>
-                    <option value="QRIS">QRIS</option>
-                    <option value="Transfer">Transfer Bank</option>
+                <label for="modal-method" class="block font-bold mb-1.5">Metode Pembayaran</label>
+                <select id="modal-method" class="w-full py-3 px-4 border border-border-medium rounded-lg text-base outline-none transition duration-300 focus:border-primary-brown focus:ring-2 focus:ring-primary-brown/20 bg-white mb-0">
+                    <option value="QRIS">QRIS (Midtrans)</option>
+                    <option value="Transfer">Transfer Bank / E-Wallet (Midtrans)</option>
                 </select>
             </div>
 
-            <div id="cash-input-group" class="mb-4">
-                <label class="block font-bold mb-1">Uang Diterima (Rp)</label>
-                <input type="number" id="modal-paid" class="w-full py-3 px-5 border border-border-medium rounded-lg text-base outline-none transition duration-300 focus:border-primary-brown focus:ring-2 focus:ring-primary-brown/20 mb-0" placeholder="Contoh: 50000" onkeyup="calculateChange()" min="0" oninput="this.value = Math.abs(this.value)">
-            </div>
-
-            <div id="non-cash-info" class="hidden text-center mb-4 bg-bg-cream p-4 rounded-lg border border-dashed border-primary-brown">
-                <p id="payment-instruction" class="text-sm mb-2.5"></p>
-                
-                <div id="qris-image" class="hidden">
-                    <i class="fa-solid fa-qrcode" class="text-7xl text-text-dark"></i>
-                    <p class="text-xs mt-1">Scan dengan M-Banking / Gopay / OVO</p>
+            <div id="non-cash-info" class="text-center mb-5 bg-bg-cream p-4 rounded-lg border border-dashed border-primary-brown">
+                <div id="payment-instruction" class="text-sm text-text-medium">
+                    <p class="font-bold text-dark-brown m-0 mb-1"><i class="fa-solid fa-qrcode"></i> Payment Gateway Midtrans</p>
+                    <p class="m-0">Klik tombol <strong>Bayar &amp; Simpan</strong> untuk memunculkan kode QRIS / pembayaran non-tunai Midtrans.</p>
                 </div>
-                
-                <div id="transfer-info" class="hidden font-bold text-dark-brown text-lg">
-                    BCA: 1234 5678 90<br>a.n Al-Fazza Bakery
-                </div>
-                
-                <p class="text-xs text-danger mt-4 font-bold">
-                    <i class="fa-solid fa-triangle-exclamation"></i> Kasir wajib cek mutasi masuk sebelum klik Simpan!
-                </p>
-            </div>
-
-            <div class="mb-5">
-                <label class="block font-bold mb-1">Kembalian</label>
-                <input type="text" id="modal-change" class="w-full py-3 px-5 border border-border-medium rounded-lg text-base outline-none transition duration-300 focus:border-primary-brown focus:ring-2 focus:ring-primary-brown/20 mb-0 bg-border-light font-bold" value="Rp 0" readonly>
+                <div id="snap-container" class="hidden mt-3"></div>
             </div>
 
             <div class="flex justify-end gap-2.5">
-                <button type="button" class="bg-gray-400 text-white border-none py-2 px-6 rounded cursor-pointer font-bold transition duration-300 hover:bg-gray-500" onclick="closeModal()">Batal</button>
-                <button type="button" class="w-auto py-2.5 px-5 bg-text-success text-white border-none rounded-lg font-bold cursor-pointer transition duration-300 hover:bg-success" onclick="submitFinalPayment()">Bayar & Simpan</button>
+                <button type="button" class="bg-gray-400 text-white border-none py-2.5 px-6 rounded-lg cursor-pointer font-bold transition duration-300 hover:bg-gray-500" onclick="closeModal()">Batal</button>
+                <button type="button" id="btn-submit-payment" class="w-auto py-2.5 px-5 bg-text-success text-white border-none rounded-lg font-bold cursor-pointer transition duration-300 hover:bg-success" onclick="submitFinalPayment()">Bayar & Simpan</button>
             </div>
         </div>
     </div>

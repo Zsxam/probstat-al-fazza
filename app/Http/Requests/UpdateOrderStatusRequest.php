@@ -8,13 +8,13 @@ class UpdateOrderStatusRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true; // Asumsikan otorisasi admin sudah ditangani oleh middleware auth dan is_admin
+        return true;
     }
 
     public function rules(): array
     {
         return [
-            'order_status' => 'required|in:baru,diproses,dikirim,selesai',
+            'order_status' => 'required|in:baru,dikonfirmasi,diproses,siap_disajikan,dikirim,selesai,ditolak',
         ];
     }
 
