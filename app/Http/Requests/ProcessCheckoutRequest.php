@@ -22,8 +22,6 @@ class ProcessCheckoutRequest extends FormRequest
             'customer_phone' => ['required', 'string', 'regex:/^[0-9]{10,13}$/'],
             'delivery_date' => 'required|date',
             'delivery_address' => 'required|string|max:300',
-            'destination_lat' => 'nullable|numeric|between:-90,90',
-            'destination_lng' => 'nullable|numeric|between:-180,180',
             'notes' => 'nullable|string|max:200',
         ];
     }

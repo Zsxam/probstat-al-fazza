@@ -29,6 +29,9 @@
     <div class="mb-4">
         <table>
             <tr><td style="width: 50px;">No</td><td>: {{ $transaksi->invoice_number }}</td></tr>
+            @if($transaksi->table_number)
+            <tr><td>Meja</td><td>: {{ $transaksi->table_number }}</td></tr>
+            @endif
             <tr><td>Kasir</td><td>: {{ Auth::check() ? Auth::user()->name : 'Kasir' }}</td></tr>
             <tr><td>Tgl</td><td>: {{ $transaksi->created_at->format('d/m/Y H:i') }}</td></tr>
         </table>

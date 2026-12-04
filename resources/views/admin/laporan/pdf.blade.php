@@ -38,10 +38,10 @@
                 <td>
                     @if($t->order_type == 'kasir')
                         Kasir (Offline)
+                    @elseif($t->order_type == 'qr')
+                        QR Self-Order ({{ $t->table_number ?? 'Meja 01' }})
                     @elseif($t->order_type == 'custom-order')
                         Custom Cake
-                    @elseif($t->order_type == 'self-order')
-                        Pesan Mandiri ({{ $t->queue_number ?? 'Kiosk' }})
                     @else
                         Web (Online)
                     @endif

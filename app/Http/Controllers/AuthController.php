@@ -34,8 +34,13 @@ class AuthController extends Controller
             if ($role === 'admin') {
                 return redirect()->route('admin.dashboard');
             } elseif ($role === 'kasir') {
-                return redirect()->route('kasir.pos');
+                return redirect()->route('kasir.dashboard');
             }
+
+            // Role tidak dikenali: akhiri sesi agar tidak tertahan di halaman login
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
         }
 
         // Jika email/password salah, kembalikan ke halaman login bawa pesan error

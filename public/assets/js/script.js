@@ -246,7 +246,7 @@ function updateCartUI() {
             return `
                 <div class="flex items-center mb-4 relative border-b border-border-light border-dashed pb-4">
                     
-                    <a href="/detail/${item.id}" class="flex items-center gap-4 w-[60%] no-underline text-inherit">
+                    <a href="/produk/${item.id}" class="flex items-center gap-4 w-[60%] no-underline text-inherit">
                         <img src="${item.image}" alt="${item.name}" class="w-15 h-15 object-cover rounded-lg">
                         <div>
                             <h4 class="m-0 text-base">${item.name}</h4>
@@ -487,8 +487,8 @@ function prosesCustomOrderMidtrans() {
         Swal.fire({ icon: 'warning', text: 'Mohon isi detail alamat pengiriman!' });
         document.getElementById('co_alamat').focus();
         return; 
-    } else if (alamat.length > 300) {
-        Swal.fire({ icon: 'warning', text: 'Detail alamat maksimal 300 karakter!' });
+    } else if (alamat.length > 100) { // <-- Ini kode tambahannya
+        Swal.fire({ icon: 'warning', text: 'alamat maksimal 100 karakter!' });
         document.getElementById('co_alamat').focus();
         return; 
     }
@@ -730,12 +730,27 @@ function openModal() {
     posGrandTotal = posCart.reduce((sum, item) => sum + (item.harga * item.qty), 0);
     document.getElementById('modal-total-text').textContent = 'Rp ' + posGrandTotal.toLocaleString('id-ID');
     
-    // Reset form modal
-    document.getElementById('modal-method').disabled = false;
-    document.getElementById('modal-method').value = 'Cash';
-    document.getElementById('modal-paid').value = '';
-    document.getElementById('modal-change').value = 'Rp 0';
-    toggleCashInput();
+    // Reset form modal untuk pembayaran non-tunai
+    const methodSelect = document.getElementById('modal-method');
+    const btnSubmit = document.getElementById('btn-submit-payment');
+    const instruction = document.getElementById('payment-instruction');
+    const snapContainer = document.getElementById('snap-container');
+
+    methodSelect.disabled = false;
+    methodSelect.value = 'QRIS';
+
+    if (btnSubmit) {
+        btnSubmit.style.display = '';
+        btnSubmit.textContent = 'Bayar & Simpan';
+    }
+    if (instruction) {
+        instruction.classList.remove('hidden');
+    }
+    if (snapContainer) {
+        snapContainer.classList.add('hidden');
+        snapContainer.removeAttribute('style');
+        snapContainer.innerHTML = '';
+    }
 
     document.getElementById('payment-modal').classList.add('flex');
     document.getElementById('payment-modal').classList.remove('hidden');
@@ -746,129 +761,80 @@ function closeModal() {
     document.getElementById('payment-modal').classList.add('hidden');
 }
 
-function toggleCashInput() {
-    const method = document.getElementById('modal-method').value;
-    const cashGroup = document.getElementById('cash-input-group');
-    const nonCashInfo = document.getElementById('non-cash-info');
-    const btnSubmit = document.getElementById('btn-submit-payment');
-
-    // Kosongkan layar embed tiap ganti metode
-    nonCashInfo.innerHTML = ''; 
-
-    if (method === 'Cash') {
-        cashGroup.style.display = 'block';
-        nonCashInfo.style.display = 'none'; 
-        if (btnSubmit) {
-            btnSubmit.style.display = 'block';
-            btnSubmit.innerHTML = 'Bayar & Simpan';
-        }
-    } else {
-        cashGroup.style.display = 'none';
-        document.getElementById('modal-change').value = 'Rp 0';
-        document.getElementById('modal-paid').value = ''; 
-        
-        nonCashInfo.style.display = 'block'; 
-        nonCashInfo.innerHTML = '<p class="text-sm mb-0">Klik tombol di bawah untuk memunculkan QRIS/Transfer Bank.</p><div id="snap-container" class="mt-3"></div>';
-        
-        if (btnSubmit) {
-            btnSubmit.style.display = 'block';
-            btnSubmit.innerHTML = '<i class="fa-solid fa-qrcode"></i> Buat Kode Bayar Midtrans';
-        }
-    }
-}
-
-
-function calculateChange() {
-    const paid = parseInt(document.getElementById('modal-paid').value) || 0;
-    const change = paid - posGrandTotal;
-    
-    if (change >= 0) {
-        document.getElementById('modal-change').value = 'Rp ' + change.toLocaleString('id-ID');
-        document.getElementById('modal-change').style.color = '#388e3c'; 
-    } else {
-        document.getElementById('modal-change').value = 'Uang Kurang!';
-        document.getElementById('modal-change').style.color = '#d32f2f'; 
-    }
-}
-
 function submitFinalPayment() {
-    const method = document.getElementById('modal-method').value;
-    let paid = parseInt(document.getElementById('modal-paid').value) || 0;
-    
-    if (method === 'Cash' && paid < posGrandTotal) {
-        return Swal.fire({ icon: 'warning', text: 'Nominal uang yang dibayarkan kurang dari total tagihan!' });
-    }
-
-    let finalPaid = method === 'Cash' ? paid : posGrandTotal;
-    let change = method === 'Cash' ? paid - posGrandTotal : 0;
+    const methodSelect = document.getElementById('modal-method');
+    const method = methodSelect.value;
+    const btnSubmit = document.getElementById('btn-submit-payment');
+    const instruction = document.getElementById('payment-instruction');
+    const snapContainer = document.getElementById('snap-container');
 
     document.getElementById('cart-data-input').value = JSON.stringify(posCart);
     document.getElementById('input-method').value = method;
-    document.getElementById('input-paid').value = finalPaid;
-    document.getElementById('input-change').value = change;
 
-    if (method === 'Cash') {
-        showLoader();
-        document.getElementById('form-pos').submit();
-    } else {
-        // Mode Transfer Midtrans
-        const btnSubmit = document.getElementById('btn-submit-payment');
-        const snapContainer = document.getElementById('snap-container');
-        
-        btnSubmit.style.display = 'none';
-        document.getElementById('modal-method').disabled = true; // dropdown mati
-        
-        snapContainer.innerHTML = '<div class="text-center py-5"><i class="fa-solid fa-circle-notch fa-spin text-3xl text-primary-brown mb-3"></i><br><strong>Menghubungkan ke server Midtrans...</strong></div>';
+    if (btnSubmit) btnSubmit.style.display = 'none';
+    methodSelect.disabled = true;
 
-        let csrfToken = document.querySelector('meta[name="csrf-token"]');
-        
-        fetch("/kasir/proses", {
-            method: "POST",
-            headers: { 
-                "Content-Type": "application/json", 
-                "Accept": "application/json", 
-                "X-CSRF-TOKEN": csrfToken.getAttribute('content') 
-            },
-            body: JSON.stringify({
-                cart_data: JSON.stringify(posCart),
-                payment_method: method,
-                amount_paid: finalPaid,
-                change_amount: change
-            })
+    if (instruction) instruction.classList.add('hidden');
+    snapContainer.classList.remove('hidden');
+    snapContainer.removeAttribute('style');
+    snapContainer.style.display = 'block';
+    snapContainer.innerHTML = '<div class="text-center py-5"><i class="fa-solid fa-circle-notch fa-spin text-3xl text-primary-brown mb-3"></i><br><strong>Menghubungkan ke server Midtrans...</strong></div>';
+
+    const csrfToken = document.querySelector('meta[name="csrf-token"]');
+
+    fetch("/kasir/proses", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "X-CSRF-TOKEN": csrfToken.getAttribute('content')
+        },
+        body: JSON.stringify({
+            cart_data: JSON.stringify(posCart),
+            payment_method: method
         })
-        .then(response => response.json())
-        .then(data => {
-            if (data.snap_token) {
-                snapContainer.innerHTML = '';
-                snapContainer.style = 'width: 100%; border-radius: 10px; overflow: hidden; border: 1px solid #e0e0e0; min-height: 350px;';
-                
-                window.snap.embed(data.snap_token, {
-                    embedId: 'snap-container',
-                    onSuccess: function(result) {
-                        window.location.href = "/kasir/selesai/" + data.transaction_id;
-                    },
-                    onPending: function(result) {
-                        window.location.href = "/kasir/selesai/" + data.transaction_id;
-                    },
-                    onError: function(result) {
-                        Swal.fire({ icon: 'error', text: 'Pembayaran gagal!' });
-                        btnSubmit.style.display = 'block';
-                        document.getElementById('modal-method').disabled = false;
-                    }
-                });
-            } else {
-                snapContainer.innerHTML = '<p class="text-danger font-bold text-center">Gagal memuat token Midtrans.</p>';
-                btnSubmit.style.display = 'block';
-                document.getElementById('modal-method').disabled = false;
+    })
+    .then(async response => {
+        const data = await response.json();
+        if (!response.ok) {
+            throw new Error(data.error || data.message || 'Gagal memproses transaksi.');
+        }
+        return data;
+    })
+    .then(data => {
+        if (data.snap_token) {
+            if (typeof window.snap === 'undefined') {
+                throw new Error('Midtrans Snap gagal dimuat. Pastikan koneksi internet aktif lalu coba lagi.');
             }
-        })
-        .catch(error => {
-            console.error(error);
-            snapContainer.innerHTML = '<p class="text-danger font-bold text-center">Terjadi kesalahan koneksi server. Stok mungkin habis.</p>';
-            btnSubmit.style.display = 'block';
-            document.getElementById('modal-method').disabled = false;
-        });
-    }
+            snapContainer.innerHTML = '';
+            snapContainer.style = 'display: block; width: 100%; border-radius: 10px; overflow: hidden; border: 1px solid #e0e0e0; min-height: 350px;';
+
+            window.snap.embed(data.snap_token, {
+                embedId: 'snap-container',
+                onSuccess: function(result) {
+                    window.location.href = "/kasir/selesai/" + data.transaction_id;
+                },
+                onPending: function(result) {
+                    window.location.href = "/kasir/selesai/" + data.transaction_id;
+                },
+                onError: function(result) {
+                    Swal.fire({ icon: 'error', text: 'Pembayaran gagal!' });
+                    if (btnSubmit) btnSubmit.style.display = '';
+                    methodSelect.disabled = false;
+                }
+            });
+        } else {
+            snapContainer.innerHTML = '<p class="text-danger font-bold text-center m-0">Gagal memuat token Midtrans.</p>';
+            if (btnSubmit) btnSubmit.style.display = '';
+            methodSelect.disabled = false;
+        }
+    })
+    .catch(error => {
+        console.error(error);
+        snapContainer.innerHTML = `<p class="text-danger font-bold text-center m-0">${error.message || 'Terjadi kesalahan koneksi server. Stok mungkin habis.'}</p>`;
+        if (btnSubmit) btnSubmit.style.display = '';
+        methodSelect.disabled = false;
+    });
 }
 
 // ==========================================
@@ -997,8 +963,6 @@ function payNow() {
     }
 
     let catatan = document.getElementById('catatan')?.value || "-";
-    let destLat = document.getElementById('destination_lat')?.value || null;
-    let destLng = document.getElementById('destination_lng')?.value || null;
 
     fetch("/checkout/process", {
         method: "POST",
@@ -1011,8 +975,6 @@ function payNow() {
             customer_phone: noHp,
             delivery_address: alamat,
             delivery_date: tanggalKirim,
-            destination_lat: destLat ? parseFloat(destLat) : null,
-            destination_lng: destLng ? parseFloat(destLng) : null,
             notes: catatan 
         })
     })
