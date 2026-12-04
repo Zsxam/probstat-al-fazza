@@ -8,6 +8,37 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.1/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <style>
+        @keyframes kasirNotifSlideIn {
+            0% { opacity: 0; transform: translateX(28px) scale(0.95); }
+            65% { opacity: 1; transform: translateX(-4px) scale(1.01); }
+            100% { opacity: 1; transform: translateX(0) scale(1); }
+        }
+        @keyframes kasirBellRing {
+            0%, 100% { transform: rotate(0deg); }
+            20% { transform: rotate(18deg); }
+            40% { transform: rotate(-16deg); }
+            60% { transform: rotate(12deg); }
+            80% { transform: rotate(-8deg); }
+        }
+        @keyframes kasirNotifBar {
+            from { width: 100%; }
+            to { width: 0%; }
+        }
+        @keyframes kasirNotifGlow {
+            0%, 100% { box-shadow: 0 20px 45px rgba(74, 55, 40, 0.28), 0 0 0 0 rgba(220, 38, 38, 0.35); }
+            50% { box-shadow: 0 20px 45px rgba(74, 55, 40, 0.35), 0 0 0 8px rgba(220, 38, 38, 0); }
+        }
+        .kasir-live-toast {
+            animation: kasirNotifSlideIn 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards, kasirNotifGlow 1.8s ease-in-out infinite;
+        }
+        .kasir-bell-ring {
+            animation: kasirBellRing 0.9s ease-in-out infinite;
+        }
+        .kasir-toast-bar {
+            animation: kasirNotifBar 12s linear forwards;
+        }
+    </style>
     @stack('scripts')
 </head>
 <body class="bg-bg-cream text-text-dark">
@@ -17,10 +48,6 @@
     $navActive = 'bg-primary-brown text-white font-semibold shadow-sm';
     $pendingQrSidebarCount = \App\Models\Transaction::where('order_type', 'qr')
         ->where('order_status', 'baru')
-        ->count();
-    $unpaidSidebarCount = \App\Models\Transaction::where('order_type', 'qr')
-        ->where('payment_status', 'pending')
-        ->where('order_status', '!=', 'ditolak')
         ->count();
 @endphp
 
@@ -62,10 +89,7 @@
             <div>
                 <div class="text-[11px] uppercase tracking-wider text-white/50 font-bold px-3 mb-1.5">Transaksi &amp; Laporan</div>
                 <a href="{{ route('kasir.transaksi.index') }}" class="{{ $navLink }} {{ request()->routeIs('kasir.transaksi.*') ? $navActive : '' }}" @if(request()->routeIs('kasir.transaksi.*')) aria-current="page" @endif>
-                    <span class="flex items-center gap-2.5"><i class="fa-solid fa-money-check-dollar w-5 text-center"></i> Transaksi &amp; Riwayat</span>
-                    @if($unpaidSidebarCount > 0)
-                        <span class="bg-warning text-white text-xs font-bold py-0.5 px-2 rounded-full">{{ $unpaidSidebarCount }}</span>
-                    @endif
+                    <span class="flex items-center gap-2.5"><i class="fa-solid fa-money-check-dollar w-5 text-center"></i> Riwayat Transaksi</span>
                 </a>
                 <a href="{{ route('kasir.laporan.index') }}" class="{{ $navLink }} {{ request()->routeIs('kasir.laporan.*') ? $navActive : '' }}" @if(request()->routeIs('kasir.laporan.*')) aria-current="page" @endif>
                     <span class="flex items-center gap-2.5"><i class="fa-solid fa-chart-line w-5 text-center"></i> Laporan Penjualan</span>
@@ -123,8 +147,224 @@
         });
         overlay?.addEventListener('click', () => {
             sidebar.classList.add('-translate-x-full');
-            overlay.classList.add('hidden');
+            overlay.classList.toggle('hidden');
         });
+
+        // Live Notifikasi Pesanan QR Masuk untuk Kasir
+        const checkNewUrl = @json(route('kasir.qr.checkNew'));
+        const qrIndexUrl = @json(route('kasir.qr.index'));
+        const isOnQrPage = @json(request()->routeIs('kasir.qr.*'));
+        const LAST_ID_KEY = 'alfazza_kasir_last_qr_id';
+        let kasirAudioCtx = null;
+
+        function unlockKasirAudio() {
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                if (!kasirAudioCtx) kasirAudioCtx = new AudioCtx();
+                if (kasirAudioCtx.state === 'suspended') kasirAudioCtx.resume().catch(() => {});
+            } catch (_) {}
+        }
+        document.addEventListener('pointerdown', unlockKasirAudio, { once: true });
+        document.addEventListener('keydown', unlockKasirAudio, { once: true });
+
+        function playKasirOrderBell() {
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                if (!kasirAudioCtx) kasirAudioCtx = new AudioCtx();
+                if (kasirAudioCtx.state === 'suspended') kasirAudioCtx.resume().catch(() => {});
+                const ctx = kasirAudioCtx;
+                const now = ctx.currentTime;
+                const comp = ctx.createDynamicsCompressor();
+                comp.connect(ctx.destination);
+
+                [0, 0.65].forEach((offset) => {
+                    [587.33, 880.0, 1174.66].forEach((freq, i) => {
+                        const t = now + offset + i * 0.11;
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+                        osc.type = 'triangle';
+                        osc.frequency.setValueAtTime(freq, t);
+                        gain.gain.setValueAtTime(0.001, t);
+                        gain.gain.linearRampToValueAtTime(0.9, t + 0.015);
+                        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+                        osc.connect(gain);
+                        gain.connect(comp);
+                        osc.start(t);
+                        osc.stop(t + 0.44);
+                    });
+                });
+            } catch (_) {}
+        }
+
+        function escHtml(str) {
+            const d = document.createElement('div');
+            d.textContent = str ?? '';
+            return d.innerHTML;
+        }
+
+        let activePopupOrderIds = new Set();
+
+        function closeKasirNewOrderPopup() {
+            const existing = document.getElementById('kasir-new-qr-toast');
+            if (existing) existing.remove();
+            activePopupOrderIds.clear();
+        }
+
+        function renderKasirNewOrderNotif(orders, shouldRing = false) {
+            if (!Array.isArray(orders) || orders.length === 0) {
+                closeKasirNewOrderPopup();
+                return;
+            }
+
+            // Urutkan dari yang paling lama (id terkecil) dan pastikan tanpa duplikat
+            const uniqueMap = new Map();
+            orders.forEach(o => {
+                if (o && o.id && !uniqueMap.has(o.id)) {
+                    uniqueMap.set(o.id, o);
+                }
+            });
+            const sorted = Array.from(uniqueMap.values()).sort((a, b) => a.id - b.id);
+            if (sorted.length === 0) {
+                closeKasirNewOrderPopup();
+                return;
+            }
+
+            let toast = document.getElementById('kasir-new-qr-toast');
+            const isNewPopup = !toast;
+            if (!toast) {
+                toast = document.createElement('div');
+                toast.id = 'kasir-new-qr-toast';
+                toast.className = 'kasir-live-toast fixed top-5 right-5 z-[9999] w-[94vw] max-w-md bg-white rounded-2xl border-2 border-[#4a3728] overflow-hidden';
+                document.body.appendChild(toast);
+            }
+
+            const headerTitle = sorted.length === 1
+                ? 'Pesanan QR Baru Masuk!'
+                : `${sorted.length} Pesanan QR Baru Masuk!`;
+
+            let bodyHtml = '';
+            if (sorted.length === 1) {
+                const order = sorted[0];
+                bodyHtml = `
+                    <div class="flex items-center justify-between gap-2 mb-1.5">
+                        <div class="font-extrabold text-lg text-[#4a3728] tracking-wide">
+                            Kode: ${escHtml(order.short_code)}
+                        </div>
+                        <span class="bg-bg-cream border border-primary-brown text-[#4a3728] text-xs font-extrabold py-0.5 px-2.5 rounded-full whitespace-nowrap">
+                            <i class="fa-solid fa-chair mr-1"></i>${escHtml(order.table_number)}
+                        </span>
+                    </div>
+                    <div class="flex items-center justify-between gap-2 text-sm mb-1.5">
+                        <span class="text-text-medium font-semibold truncate">${escHtml(order.customer_name)}</span>
+                        <strong class="text-danger text-base font-extrabold whitespace-nowrap">${escHtml(order.total_formatted)}</strong>
+                    </div>
+                    ${order.created_time ? `<div class="text-xs text-text-light mb-2.5 flex items-center gap-1.5"><i class="fa-regular fa-clock text-primary-brown"></i><span>Masuk: <strong>${escHtml(order.created_time)}</strong></span></div>` : ''}
+                    ${order.items_summary ? `<div class="text-sm font-bold text-text-dark bg-bg-cream border border-primary-brown/30 px-3 py-2 rounded-lg mb-3 leading-snug"><i class="fa-solid fa-bag-shopping text-primary-brown mr-1.5"></i>${escHtml(order.items_summary)}</div>` : ''}
+                    <a href="${escHtml(order.url)}" class="w-full bg-success hover:bg-green-700 text-white border-none py-2.5 px-4 rounded-xl text-sm font-extrabold cursor-pointer transition shadow-sm flex items-center justify-center no-underline">
+                        <span>Lihat Pesanan</span>
+                    </a>
+                `;
+            } else {
+                const visibleRows = sorted.slice(0, 3);
+                const remaining = sorted.length - visibleRows.length;
+                const rowsHtml = visibleRows.map(order => `
+                    <a href="${escHtml(order.url)}" class="flex items-center justify-between gap-2 py-2.5 px-3 rounded-xl bg-bg-cream/80 hover:bg-bg-cream border border-primary-brown/25 transition no-underline text-text-dark">
+                        <div class="min-w-0">
+                            <div class="font-extrabold text-sm text-[#4a3728] truncate">
+                                ${escHtml(order.short_code)} &middot; ${escHtml(order.table_number)}
+                            </div>
+                            <div class="text-xs text-text-light flex items-center gap-1 mt-0.5">
+                                <i class="fa-regular fa-clock text-[11px] text-primary-brown"></i>
+                                <span>${escHtml(order.time_short)}</span>
+                            </div>
+                        </div>
+                        <div class="text-right shrink-0 flex items-center gap-2">
+                            <strong class="text-danger text-sm font-extrabold whitespace-nowrap">${escHtml(order.total_formatted)}</strong>
+                            <i class="fa-solid fa-chevron-right text-[11px] text-primary-brown"></i>
+                        </div>
+                    </a>
+                `).join('');
+
+                bodyHtml = `
+                    <div class="space-y-2 mb-3">
+                        ${rowsHtml}
+                    </div>
+                    ${remaining > 0 ? `<div class="text-center text-xs font-bold text-text-medium mb-3">+${remaining} pesanan lainnya</div>` : ''}
+                    <a href="${escHtml(qrIndexUrl)}" class="w-full bg-success hover:bg-green-700 text-white border-none py-2.5 px-4 rounded-xl text-sm font-extrabold cursor-pointer transition shadow-sm flex items-center justify-center no-underline">
+                        <span>Lihat Semua Pesanan</span>
+                    </a>
+                `;
+            }
+
+            toast.innerHTML = `
+                <div class="bg-[#4a3728] text-white px-4 py-3 flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5">
+                        <span class="relative inline-flex items-center justify-center w-8 h-8 rounded-full bg-danger text-white shadow-sm">
+                            <span class="absolute inset-0 rounded-full bg-danger animate-ping opacity-60"></span>
+                            <i class="fa-solid fa-bell text-sm kasir-bell-ring relative"></i>
+                        </span>
+                        <span class="font-extrabold text-xs tracking-wider uppercase">${headerTitle}</span>
+                    </div>
+                    <button type="button" id="kasir-toast-close-btn" aria-label="Tutup" class="bg-white/15 hover:bg-white/25 border-none text-white w-7 h-7 rounded-full inline-flex items-center justify-center cursor-pointer transition text-xs">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+                <div class="p-4">
+                    ${bodyHtml}
+                </div>
+            `;
+
+            toast.querySelector('#kasir-toast-close-btn')?.addEventListener('click', closeKasirNewOrderPopup);
+
+            if (shouldRing || isNewPopup) {
+                playKasirOrderBell();
+            }
+        }
+
+        async function pollNewQrOrders(isInitial = false) {
+            try {
+                const res = await fetch(checkNewUrl, { headers: { 'Accept': 'application/json' } });
+                if (!res.ok) return;
+                const data = await res.json();
+                const latestId = Number(data.latest_id || 0);
+                const serverOrders = Array.isArray(data.orders) ? data.orders : [];
+                const storedRaw = sessionStorage.getItem(LAST_ID_KEY);
+
+                if (storedRaw === null) {
+                    sessionStorage.setItem(LAST_ID_KEY, String(latestId));
+                    return;
+                }
+
+                const lastId = Number(storedRaw);
+                const popupOpen = Boolean(document.getElementById('kasir-new-qr-toast'));
+                const hasNewArrival = !isInitial && latestId > lastId;
+
+                if (hasNewArrival) {
+                    serverOrders.forEach(o => {
+                        if (o.id > lastId) {
+                            activePopupOrderIds.add(o.id);
+                        }
+                    });
+                    sessionStorage.setItem(LAST_ID_KEY, String(latestId));
+                } else if (latestId > lastId) {
+                    sessionStorage.setItem(LAST_ID_KEY, String(latestId));
+                }
+
+                if (popupOpen || hasNewArrival) {
+                    // Hanya pertahankan pesanan yang masih berstatus 'baru' (yang sudah diproses/ditolak otomatis hilang)
+                    const activeOrders = serverOrders.filter(o => activePopupOrderIds.has(o.id));
+                    activePopupOrderIds = new Set(activeOrders.map(o => o.id));
+                    renderKasirNewOrderNotif(activeOrders, hasNewArrival);
+                }
+            } catch (_) {
+                // Abaikan sementara jika jaringan terputus
+            }
+        }
+
+        pollNewQrOrders(true);
+        setInterval(() => pollNewQrOrders(false), 5000);
     });
 </script>
 </body>

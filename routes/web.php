@@ -72,6 +72,8 @@ Route::middleware(['auth', 'role:kasir'])->prefix('kasir')->name('kasir.')->grou
 
     // 2. Pesanan QR Self-Ordering
     Route::get('/pesanan-qr', [QrOrderController::class, 'index'])->name('qr.index');
+    Route::get('/pesanan-qr/check-new', [QrOrderController::class, 'checkNew'])->name('qr.checkNew');
+    Route::patch('/pesanan-qr/{id}/terima-pembayaran', [QrOrderController::class, 'acceptPayment'])->name('qr.acceptPayment');
     Route::patch('/pesanan-qr/{id}/konfirmasi', [QrOrderController::class, 'confirm'])->name('qr.confirm');
     Route::patch('/pesanan-qr/{id}/tolak', [QrOrderController::class, 'reject'])->name('qr.reject');
     Route::patch('/pesanan-qr/{id}/status', [QrOrderController::class, 'updateStatus'])->name('qr.updateStatus');
@@ -111,6 +113,7 @@ Route::middleware(['auth', 'role:kasir'])->prefix('kasir')->name('kasir.')->grou
 });
 
 // RUTE PUBLIK: QR SELF-ORDERING PELANGGAN (Tanpa Login)
+Route::post('/order/status/{invoice}/push-subscribe', [SelfOrderController::class, 'storePushSubscription'])->name('order.status.push.subscribe')->middleware('throttle:30,1');
 Route::get('/order/status/{invoice}/check', [SelfOrderController::class, 'statusCheck'])->name('order.status.check');
 Route::get('/order/status/{invoice}', [SelfOrderController::class, 'status'])->name('order.status');
 Route::get('/order/meja-01', [SelfOrderController::class, 'index'])->defaults('meja', 'meja-01')->name('order.meja01');

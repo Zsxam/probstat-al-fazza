@@ -3,7 +3,7 @@
 <head>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Pemesanan {{ $tableNumber }} - AL-FAZZA BAKERY</title>
     <link rel="icon" type="image/x-icon" href="{{ asset('assets/img/logo.png') }}">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.1/css/all.min.css">
@@ -26,10 +26,8 @@
         }
         @keyframes qrCartBounce {
             0% { transform: scale(1); }
-            25% { transform: scale(1.22) rotate(-8deg); }
-            55% { transform: scale(0.92) rotate(5deg); }
-            80% { transform: scale(1.08) rotate(-2deg); }
-            100% { transform: scale(1) rotate(0deg); }
+            45% { transform: scale(1.035); }
+            100% { transform: scale(1); }
         }
         @keyframes qrBadgePop {
             0% { transform: scale(1); }
@@ -70,7 +68,7 @@
         .qr-cart-ripple {
             position: absolute;
             inset: 0;
-            border-radius: 9999px;
+            border-radius: 12px;
             border: 3px solid rgba(166, 123, 91, 0.85);
             pointer-events: none;
             animation: qrCartRipple 560ms ease-out forwards;
@@ -91,7 +89,7 @@
         }
         .qr-mini-toast {
             position: fixed;
-            bottom: 84px;
+            bottom: var(--qr-toast-bottom, calc(74px + env(safe-area-inset-bottom, 0px)));
             left: 50%;
             transform: translateX(-50%);
             z-index: 2400;
@@ -104,6 +102,18 @@
                 left: 33%;
             }
         }
+        #qr-product-grid {
+            padding-bottom: var(--qr-list-pad, calc(24px + env(safe-area-inset-bottom, 0px)));
+            transition: padding-bottom 200ms ease;
+        }
+        #fab-qr-cart {
+            bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+        }
+        @media (min-width: 768px) {
+            #qr-product-grid {
+                padding-bottom: 20px;
+            }
+        }
         .qr-slide-track {
             scrollbar-width: none;
             -ms-overflow-style: none;
@@ -114,7 +124,7 @@
         }
     </style>
 </head>
-<body class="bg-bg-gray flex flex-col h-screen h-[100dvh] overflow-hidden">
+<body class="bg-bg-gray flex flex-col h-[100dvh] overflow-hidden">
 
     <header class="bg-dark-brown text-white py-4 px-5 flex justify-between items-center shadow-[0_2px_10px_rgba(0,0,0,0.1)] z-10">
         <div class="flex items-center gap-3">
@@ -130,11 +140,11 @@
 
     <div class="flex flex-1 overflow-hidden relative">
         <!-- Katalog Produk -->
-        <div id="qr-catalog-scroll" class="flex-[2] px-3 sm:px-5 pt-1 sm:pt-2 pb-24 md:pb-5 overflow-y-auto bg-bg-cream w-full">
-            <div id="qr-search-sticky" class="sticky top-0 z-20 -mx-3 sm:-mx-5 px-3 sm:px-5 py-2.5 sm:py-3 mb-3 bg-bg-cream/95 backdrop-blur-md transition-all duration-200">
+        <div id="qr-catalog-scroll" class="flex-[2] px-3 sm:px-5 pt-0 overflow-y-auto bg-bg-cream w-full">
+            <div id="qr-search-sticky" class="sticky top-0 z-20 -mx-3 sm:-mx-5 px-3 sm:px-5 pt-3 pb-2.5 sm:pt-4 sm:pb-3 mb-3 bg-bg-cream transition-all duration-200">
                 <div class="relative flex items-center">
                     <i class="fa-solid fa-magnifying-glass absolute left-4 text-primary-brown pointer-events-none text-sm"></i>
-                    <input type="text" id="qr-search-input" class="w-full py-2.5 sm:py-3 pl-10 pr-10 border border-border-medium rounded-xl text-sm sm:text-base outline-none transition duration-200 bg-white focus:border-primary-brown focus:ring-2 focus:ring-primary-brown/20 shadow-xs" placeholder="Cari nama roti (Contoh: Cheese Cake)...">
+                    <input type="text" id="qr-search-input" class="w-full py-2.5 sm:py-3 pl-10 pr-10 border border-border-medium rounded-xl text-sm sm:text-base outline-none transition duration-200 bg-white focus:border-primary-brown focus:ring-2 focus:ring-primary-brown/20 shadow-xs" placeholder="Cari roti atau kue...">
                     <button type="button" id="qr-search-clear" aria-label="Hapus pencarian" class="hidden absolute right-3 w-7 h-7 rounded-full bg-bg-cream text-text-medium hover:bg-border-light hover:text-dark-brown items-center justify-center border-none cursor-pointer transition">
                         <i class="fa-solid fa-xmark text-xs"></i>
                     </button>
@@ -149,9 +159,25 @@
                      data-harga="{{ $p->harga }}"
                      data-stok="{{ $p->stok }}"
                      onclick="addToQrCart(this)">
-                    <span id="card-qty-badge-{{ $p->id }}" class="hidden absolute top-2 right-2 z-10 min-w-[26px] h-[26px] px-1.5 rounded-full bg-dark-brown text-white text-xs font-extrabold items-center justify-center shadow-md border-2 border-white">0</span>
                     <div class="relative aspect-square w-full overflow-hidden bg-bg-cream/60 flex items-center justify-center">
                         <img loading="lazy" src="{{ asset($p->gambar) }}" alt="{{ $p->nama }}" class="qr-card-img w-full h-full object-contain object-center transition-transform duration-300">
+                        <div id="card-stepper-{{ $p->id }}"
+                             class="absolute bottom-2 right-2 z-10 h-7 rounded-full bg-[#4a3728] text-white inline-flex items-center justify-end shadow-md border-2 border-white transition-all duration-200 overflow-hidden">
+                            <button type="button"
+                                    id="card-dec-{{ $p->id }}"
+                                    onclick="event.stopPropagation(); changeQrQty({{ $p->id }}, -1)"
+                                    aria-label="Kurangi {{ $p->nama }}"
+                                    class="hidden w-6 h-6 rounded-full bg-transparent hover:bg-white/15 text-white border-none items-center justify-center cursor-pointer text-[11px] shrink-0">
+                                <i class="fa-solid fa-minus"></i>
+                            </button>
+                            <span id="card-qty-badge-{{ $p->id }}" class="hidden min-w-[18px] text-center text-xs font-extrabold leading-none px-0.5 select-none">0</span>
+                            <button type="button"
+                                    onclick="event.stopPropagation(); addToQrCart(this.closest('.qr-card'))"
+                                    aria-label="Tambah {{ $p->nama }}"
+                                    class="w-6 h-6 rounded-full bg-transparent hover:bg-white/15 text-white border-none inline-flex items-center justify-center cursor-pointer text-[11px] shrink-0">
+                                <i id="card-add-icon-{{ $p->id }}" class="fa-solid fa-cart-shopping"></i>
+                            </button>
+                        </div>
                     </div>
                     <div class="p-2.5 sm:p-3 text-center flex-1 flex flex-col justify-between">
                         <div class="qr-card-title font-bold text-[0.85rem] sm:text-[0.95rem] text-text-dark mb-1 leading-snug line-clamp-2">{{ $p->nama }}</div>
@@ -178,7 +204,7 @@
         <div id="qr-cart-overlay" class="fixed inset-0 bg-black/50 z-[1400] hidden md:hidden"></div>
 
         <!-- Panel Keranjang Pesanan -->
-        <div id="qr-cart-panel" class="fixed top-0 right-0 w-80 h-full h-[100dvh] md:h-full transform translate-x-full md:relative md:translate-x-0 md:w-auto transition-transform z-[1500] bg-white border-l border-border-light flex flex-col min-h-0 shadow-[-2px_0_10px_rgba(0,0,0,0.05)] md:flex-1">
+        <div id="qr-cart-panel" class="fixed top-0 right-0 w-80 h-[100dvh] md:h-full transform translate-x-full md:relative md:translate-x-0 md:w-auto transition-transform z-[1500] bg-white border-l border-border-light flex flex-col min-h-0 shadow-[-2px_0_10px_rgba(0,0,0,0.05)] md:flex-1">
             <div class="p-4 sm:p-5 bg-bg-light border-b border-border-light flex justify-between md:justify-center items-center text-center shrink-0">
                 <div id="qr-cart-header-target" class="inline-flex flex-col items-center">
                     <h3 class="m-0 flex items-center gap-2 text-base sm:text-lg">
@@ -220,10 +246,17 @@
         </div>
     </div>
 
-    <!-- Floating Action Button Mobile -->
-    <button id="fab-qr-cart" type="button" class="fixed bottom-5 right-5 w-14 h-14 bg-primary-brown rounded-full flex items-center justify-center text-white md:hidden shadow-lg z-[1300] cursor-pointer border-none hover:bg-dark-brown">
-        <i class="fa-solid fa-shopping-cart text-xl"></i>
-        <span id="fab-qr-cart-count" class="absolute -top-1 -right-1 bg-danger text-white text-xs py-0.5 px-1.5 rounded-full font-bold">0</span>
+    <!-- Floating Bottom Cart Bar Mobile (muncul hanya saat keranjang ada isinya) -->
+    <button id="fab-qr-cart" type="button"
+            class="hidden fixed bottom-3.5 left-3.5 right-3.5 md:hidden bg-[#4a3728] hover:bg-[#3a2a1e] text-white rounded-xl py-3.5 px-4 items-center justify-between gap-2 shadow-[0_10px_28px_rgba(60,42,33,0.42)] ring-1 ring-white/20 z-[1300] cursor-pointer border-none transition active:scale-[0.99]">
+        <div class="flex items-center gap-2 min-w-0 text-sm">
+            <i class="fa-solid fa-cart-shopping text-[#f3dcc4] shrink-0"></i>
+            <span class="font-semibold truncate"><span id="fab-qr-cart-count">0</span> item &middot; <strong id="fab-qr-cart-total">Rp 0</strong></span>
+        </div>
+        <span class="shrink-0 border-l border-white/25 pl-3 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 whitespace-nowrap">
+            <span>Lihat Pesanan</span>
+            <i class="fa-solid fa-arrow-right text-xs"></i>
+        </span>
     </button>
 
     <!-- Modal Konfirmasi Kirim Pesanan -->
@@ -243,12 +276,12 @@
 
             <div class="mb-3.5">
                 <label for="qr-customer-name" class="block font-bold mb-1 text-sm">Nama Pemesan (Opsional)</label>
-                <input type="text" id="qr-customer-name" maxlength="100" class="w-full py-2.5 px-4 border border-border-medium rounded-lg text-sm outline-none focus:border-primary-brown" placeholder="Contoh: Budi (Kosongkan untuk {{ $tableNumber }})">
+                <input type="text" id="qr-customer-name" maxlength="100" class="w-full py-2.5 px-3.5 border border-border-medium rounded-lg text-sm outline-none focus:border-primary-brown" placeholder="Contoh: Budi">
             </div>
 
             <div class="mb-3.5">
                 <label for="qr-order-notes" class="block font-bold mb-1 text-sm">Catatan Pesanan (Opsional)</label>
-                <input type="text" id="qr-order-notes" maxlength="200" class="w-full py-2.5 px-4 border border-border-medium rounded-lg text-sm outline-none focus:border-primary-brown" placeholder="Contoh: Disajikan hangat / tanpa kantong plastik">
+                <input type="text" id="qr-order-notes" maxlength="200" class="w-full py-2.5 px-3.5 border border-border-medium rounded-lg text-sm outline-none focus:border-primary-brown" placeholder="Contoh: Hangat / tanpa plastik">
             </div>
 
             <div class="mb-4">
@@ -268,9 +301,9 @@
                 <div id="qr-snap-container" class="hidden mt-3"></div>
             </div>
 
-            <div class="flex justify-end gap-2.5">
-                <button type="button" id="btn-cancel-qr" class="bg-gray-400 text-white border-none py-2.5 px-6 rounded-lg cursor-pointer font-bold transition duration-300 hover:bg-gray-500" onclick="closeQrOrderModal()">Batal</button>
-                <button type="button" id="btn-submit-qr" class="w-auto py-2.5 px-5 bg-text-success text-white border-none rounded-lg font-bold cursor-pointer transition duration-300 hover:bg-success" onclick="submitQrOrder()">Kirim Pesanan</button>
+            <div class="flex justify-end items-center gap-2.5">
+                <button type="button" id="btn-cancel-qr" class="bg-white text-text-medium border border-border-medium py-2.5 px-4 rounded-lg text-sm font-semibold cursor-pointer transition duration-200 hover:bg-bg-light hover:text-text-dark whitespace-nowrap" onclick="closeQrOrderModal()">Batal</button>
+                <button type="button" id="btn-submit-qr" class="flex-1 sm:flex-none py-2.5 px-5 bg-text-success text-white border-none rounded-lg text-sm font-bold cursor-pointer transition duration-200 hover:bg-success whitespace-nowrap shadow-sm" onclick="submitQrOrder()">Kirim Pesanan</button>
             </div>
         </div>
     </div>
@@ -426,11 +459,6 @@
                 void fabCart.offsetWidth;
                 fabCart.classList.add('qr-cart-bounce');
 
-                const ripple = document.createElement('span');
-                ripple.className = 'qr-cart-ripple';
-                fabCart.appendChild(ripple);
-                setTimeout(() => ripple.remove(), 600);
-
                 if (fabCount) {
                     fabCount.classList.remove('qr-badge-pop');
                     void fabCount.offsetWidth;
@@ -456,7 +484,7 @@
 
             const toast = document.createElement('div');
             toast.id = 'qr-add-mini-toast';
-            toast.className = 'qr-mini-toast bg-dark-brown/95 text-white px-4 py-2 rounded-full shadow-lg flex items-center gap-2 text-xs md:text-sm font-semibold whitespace-nowrap border border-primary-brown/40';
+            toast.className = 'qr-mini-toast bg-[#4a3728]/70 backdrop-blur-[2px] text-white px-4 py-2 rounded-full shadow-lg flex items-center gap-2 text-xs md:text-sm font-semibold whitespace-nowrap border border-white/25';
             toast.innerHTML = `<span class="w-5 h-5 rounded-full bg-text-success text-white inline-flex items-center justify-center text-[10px] shrink-0"><i class="fa-solid fa-check"></i></span><span><strong>${escapeHtml(nama)}</strong> masuk keranjang</span>`;
             document.body.appendChild(toast);
 
@@ -603,13 +631,26 @@
             document.querySelectorAll('.qr-card').forEach(card => {
                 const cardId = Number(card.dataset.id);
                 const badge = document.getElementById('card-qty-badge-' + cardId);
+                const decBtn = document.getElementById('card-dec-' + cardId);
+                const addIcon = document.getElementById('card-add-icon-' + cardId);
+                const stepper = document.getElementById('card-stepper-' + cardId);
                 if (!badge) return;
 
                 const qty = qtyById.get(cardId) || 0;
                 if (qty > 0) {
                     badge.textContent = qty;
                     badge.classList.remove('hidden');
-                    badge.classList.add('inline-flex');
+                    badge.classList.add('inline-block');
+                    if (decBtn) {
+                        decBtn.classList.remove('hidden');
+                        decBtn.classList.add('inline-flex');
+                    }
+                    if (addIcon) {
+                        addIcon.className = 'fa-solid fa-plus';
+                    }
+                    if (stepper) {
+                        stepper.classList.add('px-1', 'gap-0.5');
+                    }
                     if (highlightId !== null && cardId === Number(highlightId)) {
                         badge.classList.remove('qr-badge-pop');
                         void badge.offsetWidth;
@@ -618,7 +659,17 @@
                 } else {
                     badge.textContent = '0';
                     badge.classList.add('hidden');
-                    badge.classList.remove('inline-flex');
+                    badge.classList.remove('inline-block');
+                    if (decBtn) {
+                        decBtn.classList.add('hidden');
+                        decBtn.classList.remove('inline-flex');
+                    }
+                    if (addIcon) {
+                        addIcon.className = 'fa-solid fa-cart-shopping';
+                    }
+                    if (stepper) {
+                        stepper.classList.remove('px-1', 'gap-0.5');
+                    }
                 }
             });
         }
@@ -741,10 +792,38 @@
             }, { passive: true });
         }
 
+        function updateQrListPadding() {
+            const gridEl = document.getElementById('qr-product-grid');
+            const bar = document.getElementById('fab-qr-cart');
+            if (!gridEl) return;
+
+            const rect = bar && !bar.classList.contains('hidden') ? bar.getBoundingClientRect() : null;
+            if (rect && rect.height > 0) {
+                const viewportH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+                const occupiedFromBottom = Math.max(Math.ceil(rect.height) + 14, Math.ceil(viewportH - rect.top));
+                gridEl.style.setProperty('--qr-list-pad', (occupiedFromBottom + 24) + 'px');
+                document.documentElement.style.setProperty('--qr-toast-bottom', (occupiedFromBottom + 10) + 'px');
+            } else {
+                gridEl.style.setProperty('--qr-list-pad', 'calc(24px + env(safe-area-inset-bottom, 0px))');
+                document.documentElement.style.setProperty('--qr-toast-bottom', 'calc(24px + env(safe-area-inset-bottom, 0px))');
+            }
+        }
+
+        window.addEventListener('resize', () => requestAnimationFrame(updateQrListPadding));
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', () => requestAnimationFrame(updateQrListPadding));
+        }
+        document.addEventListener('DOMContentLoaded', () => {
+            updateQrListPadding();
+            setTimeout(updateQrListPadding, 150);
+        });
+
         function renderQrCart(highlightId = null) {
             const container = document.getElementById('qr-cart-items');
             const totalEl = document.getElementById('qr-grand-total');
+            const fabCart = document.getElementById('fab-qr-cart');
             const fabCount = document.getElementById('fab-qr-cart-count');
+            const fabTotal = document.getElementById('fab-qr-cart-total');
 
             bindQrCartSlideScroll();
             syncCardQtyBadges(highlightId);
@@ -755,6 +834,12 @@
                 qrGrandTotal = 0;
                 qrCartCurrentSlide = 0;
                 if (fabCount) fabCount.textContent = '0';
+                if (fabTotal) fabTotal.textContent = 'Rp 0';
+                if (fabCart) {
+                    fabCart.classList.add('hidden');
+                    fabCart.classList.remove('flex');
+                    requestAnimationFrame(updateQrListPadding);
+                }
                 updateQrCartSlideUi(1);
                 return;
             }
@@ -790,7 +875,7 @@
                             <div class="flex justify-between items-start gap-2 mb-2.5">
                                 <div class="min-w-0">
                                     <h4 class="text-[0.95rem] font-bold text-text-dark m-0 mb-0.5 leading-snug flex items-center gap-1.5">
-                                        <span class="inline-flex items-center justify-center min-w-[20px] h-5 px-1 rounded bg-bg-cream text-dark-brown text-[11px] font-extrabold shrink-0">${itemNumber}</span>
+                                        <span class="inline-flex items-center justify-center min-w-[24px] h-6 px-1.5 rounded-md bg-primary-brown/20 text-dark-brown border border-primary-brown/40 text-xs font-extrabold shrink-0">${itemNumber}</span>
                                         <span class="truncate">${escapeHtml(item.nama)}</span>
                                     </h4>
                                     <div class="text-[0.8rem] text-text-light">Rp ${item.harga.toLocaleString('id-ID')}</div>
@@ -799,9 +884,8 @@
                                         onclick="removeFromQrCart(${item.id})"
                                         title="Hapus ${escapeHtml(item.nama)} dari keranjang"
                                         aria-label="Hapus ${escapeHtml(item.nama)} dari keranjang"
-                                        class="shrink-0 inline-flex items-center gap-1 py-1 px-2 rounded-md bg-red-50 text-danger hover:bg-danger hover:text-white border border-red-200 text-xs font-bold cursor-pointer transition">
-                                    <i class="fa-solid fa-trash-can text-[11px]"></i>
-                                    <span>Hapus</span>
+                                        class="shrink-0 w-9 h-9 -mt-1 -mr-1.5 inline-flex items-center justify-center rounded-full bg-transparent text-text-light hover:text-danger hover:bg-red-50 active:bg-red-100 border-none cursor-pointer transition">
+                                    <i class="fa-solid fa-trash-can text-sm"></i>
                                 </button>
                             </div>
                             <div class="flex justify-between items-center gap-2">
@@ -821,8 +905,15 @@
 
             container.innerHTML = slidesHtml;
             qrGrandTotal = total;
-            totalEl.textContent = 'Rp ' + total.toLocaleString('id-ID');
+            const formattedTotal = 'Rp ' + total.toLocaleString('id-ID');
+            totalEl.textContent = formattedTotal;
             if (fabCount) fabCount.textContent = totalQty;
+            if (fabTotal) fabTotal.textContent = formattedTotal;
+            if (fabCart) {
+                fabCart.classList.remove('hidden');
+                fabCart.classList.add('flex');
+                requestAnimationFrame(updateQrListPadding);
+            }
 
             updateQrCartSlideUi(totalSlides);
             requestAnimationFrame(() => goToQrCartSlide(qrCartCurrentSlide, highlightId !== null));

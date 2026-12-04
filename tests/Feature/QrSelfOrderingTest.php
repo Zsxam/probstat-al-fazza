@@ -98,10 +98,12 @@ class QrSelfOrderingTest extends TestCase
         $this->assertDatabaseHas('products', ['id' => $p1->id, 'stok' => 8]);
         $this->assertDatabaseHas('products', ['id' => $p2->id, 'stok' => 4]);
 
-        // Halaman status pesanan pelanggan (Bayar di Kasir) langsung menampilkan rincian total, status Menunggu Pembayaran, dan tahapan proses pesanan
+        // Halaman status pesanan pelanggan (Bayar di Kasir) menampilkan kode pendek, kotak kuning baru, tanggal Indonesia, auto-poll 10 detik, dan tahapan proses pesanan
+        $trx = Transaction::where('invoice_number', $invoice)->firstOrFail();
         $statusResponse = $this->get($redirectUrl);
         $statusResponse->assertOk();
         $statusResponse->assertSee('Pesanan Berhasil Dikirim!');
+        $statusResponse->assertSee('Kode: ' . $trx->short_code);
         $statusResponse->assertSee($invoice);
         $statusResponse->assertSee('Meja-01');
         $statusResponse->assertSee('Menunggu Pembayaran');
@@ -111,6 +113,9 @@ class QrSelfOrderingTest extends TestCase
         $statusResponse->assertSee('Siap Disajikan');
         $statusResponse->assertSee('Selesai');
         $statusResponse->assertSee('55.000');
+        $statusResponse->assertSee($trx->formatted_date);
+        $statusResponse->assertSee('2000', false);
+        $statusResponse->assertSee('Bayar <strong>Rp 55.000</strong> di kasir dengan menyebutkan kode <strong class="tracking-wide">' . $trx->short_code . '</strong>.', false);
         $statusResponse->assertDontSee('Menunggu Konfirmasi Kasir');
         $statusResponse->assertDontSee('Menunggu Verifikasi');
 
@@ -170,7 +175,7 @@ class QrSelfOrderingTest extends TestCase
         $kasir = $this->createKasir();
         $product = $this->createProduct(['nama' => 'Chiffon Keju', 'harga' => 40000, 'stok' => 10]);
 
-        // 1. Pelanggan kirim pesanan dari Meja 01
+        // 1. Pelanggan kirim pesanan Bayar di Kasir dari Meja 01 -> pembayaran = menunggu (pending), pesanan = menunggu (baru)
         $orderRes = $this->postJson('/order/meja-01', [
             'items' => [['id' => $product->id, 'qty' => 2]],
             'payment_method' => 'Bayar di Kasir',
@@ -180,75 +185,92 @@ class QrSelfOrderingTest extends TestCase
         $invoice = $orderRes->json('invoice_number');
         $trx = Transaction::where('invoice_number', $invoice)->firstOrFail();
 
-        // 2. Pesanan otomatis muncul di Dashboard Kasir & menu Pesanan QR
+        // 2. Muncul di Dashboard Kasir & Pesanan QR (bisa dicari memakai kode pendek!)
         $this->actingAs($kasir)->get(route('kasir.dashboard'))
             ->assertOk()
             ->assertSee($invoice)
+            ->assertSee($trx->short_code)
             ->assertViewHas('pesananQrBaru', 1)
-            ->assertViewHas('totalTransaksiHariIni', 0); // Belum terverifikasi -> belum dihitung pendapatan lunas
+            ->assertViewHas('totalTransaksiHariIni', 0);
 
-        $this->actingAs($kasir)->get(route('kasir.qr.index'))
+        $this->actingAs($kasir)->get(route('kasir.qr.index', ['search' => $trx->short_code]))
             ->assertOk()
             ->assertSee($invoice)
+            ->assertSee('Kode: ' . $trx->short_code)
+            ->assertSee('Terima Pembayaran')
             ->assertSee('Meja-01')
             ->assertSee('Chiffon Keju')
             ->assertSee('80.000');
 
-        // 3. Kasir mengonfirmasi pesanan (status pembayaran tetap pending)
-        $this->actingAs($kasir)->patch(route('kasir.qr.confirm', $trx->id))->assertRedirect();
+        // 3. Validasi server: pesanan belum lunas TIDAK BOLEH diproses / dikonfirmasi
+        $this->actingAs($kasir)->patch(route('kasir.qr.confirm', $trx->id))
+            ->assertRedirect()
+            ->assertSessionHas('error');
+        $this->actingAs($kasir)->patchJson(route('kasir.qr.updateStatus', $trx->id), [
+            'order_status' => 'diproses',
+        ])->assertStatus(422);
+
         $this->assertDatabaseHas('transactions', [
             'id' => $trx->id,
-            'order_status' => 'dikonfirmasi',
+            'order_status' => 'baru',
             'payment_status' => 'pending',
         ]);
 
-        // 4. Kasir memperbarui status ke Diproses -> Siap Disajikan -> Selesai (masing-masing memunculkan notif proses spesifik)
-        $expectedNotifs = [
-            'diproses' => 'sekarang sedang Diproses',
-            'siap_disajikan' => 'sekarang sudah Siap Disajikan',
-            'selesai' => 'telah Selesai',
-        ];
-        foreach ($expectedNotifs as $nextStatus => $expectedMsg) {
-            $updateRes = $this->actingAs($kasir)->patch(route('kasir.qr.updateStatus', $trx->id), [
-                'order_status' => $nextStatus,
-            ])->assertRedirect();
+        // 4. Kasir klik "Terima Pembayaran" sekali -> langsung lunas & pesanan = diproses
+        $this->actingAs($kasir)->patch(route('kasir.qr.acceptPayment', $trx->id))
+            ->assertRedirect()
+            ->assertSessionHas('success');
 
-            $this->assertStringContainsString($expectedMsg, (string) session('success'));
-            $this->assertStringContainsString('Sari', (string) session('success'));
+        $this->assertDatabaseHas('transactions', [
+            'id' => $trx->id,
+            'payment_status' => 'success',
+            'order_status' => 'diproses',
+            'amount_paid' => 80000,
+            'user_id' => $kasir->id,
+        ]);
 
-            $this->assertDatabaseHas('transactions', [
-                'id' => $trx->id,
-                'order_status' => $nextStatus,
-                'payment_status' => 'pending', // Tetap terpisah dari status pesanan
-            ]);
-        }
+        // Halaman pelanggan: Dikonfirmasi tercentang (fa-check) setelah lunas, Diproses aktif, kotak kuning hilang
+        $paidStatusPage = $this->get(route('order.status', ['invoice' => $invoice, 'token' => $trx->token]));
+        $paidStatusPage->assertOk()
+            ->assertSee('Lunas')
+            ->assertSee('fa-check', false)
+            ->assertDontSee('menyebutkan kode');
+
+        // Klik dua kali "Terima Pembayaran" tidak boleh memproses ulang atau merusak tahapan
+        $this->actingAs($kasir)->patch(route('kasir.qr.acceptPayment', $trx->id))
+            ->assertRedirect()
+            ->assertSessionHas('info');
+
+        // 5. Selanjutnya kasir ubah bertahap: siap_disajikan -> selesai (klik dua kali diabaikan dengan aman)
+        $this->actingAs($kasir)->patch(route('kasir.qr.updateStatus', $trx->id), [
+            'order_status' => 'siap_disajikan',
+        ])->assertRedirect()->assertSessionHas('success');
+
+        // Klik dua kali status yang sama tidak memproses ulang
+        $this->actingAs($kasir)->patch(route('kasir.qr.updateStatus', $trx->id), [
+            'order_status' => 'siap_disajikan',
+        ])->assertRedirect()->assertSessionHas('info');
+
+        $this->actingAs($kasir)->patch(route('kasir.qr.updateStatus', $trx->id), [
+            'order_status' => 'selesai',
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $this->assertDatabaseHas('transactions', [
+            'id' => $trx->id,
+            'order_status' => 'selesai',
+            'payment_status' => 'success',
+        ]);
 
         // Endpoint cek status real-time untuk halaman pelanggan mengembalikan pesan tahap proses terbaru
         $this->getJson(route('order.status.check', ['invoice' => $invoice, 'token' => $trx->token]))
             ->assertOk()
             ->assertJson([
                 'order_status' => 'selesai',
-                'payment_status' => 'pending',
+                'payment_status' => 'success',
                 'message' => 'Pesanan Anda telah Selesai',
             ]);
 
-        // Karena pembayaran belum diverifikasi, pesanan masih muncul di panel Pesanan QR
-        $this->actingAs($kasir)->get(route('kasir.qr.index'))
-            ->assertOk()
-            ->assertSee($invoice)
-            ->assertDontSee('Riwayat Pesanan QR');
-
-        // 5. Kasir memverifikasi pembayaran
-        $this->actingAs($kasir)->patch(route('kasir.qr.verifyPayment', $trx->id))->assertRedirect();
-        $this->assertDatabaseHas('transactions', [
-            'id' => $trx->id,
-            'order_status' => 'selesai',
-            'payment_status' => 'success',
-            'amount_paid' => 80000,
-            'user_id' => $kasir->id,
-        ]);
-
-        // 6. Setelah selesai & terverifikasi: tidak lagi tampil di daftar Pesanan QR aktif, tercatat di Riwayat Pesanan & Transaksi, dan dihitung pada Total Transaksi Hari Ini
+        // 6. Setelah selesai & lunas: pindah ke Riwayat Transaksi dan masuk Total Transaksi Hari Ini
         $this->actingAs($kasir)->get(route('kasir.qr.index'))
             ->assertOk()
             ->assertViewHas('pesananQr', fn ($list) => !$list->contains('invoice_number', $invoice));
@@ -277,7 +299,7 @@ class QrSelfOrderingTest extends TestCase
         $trx = Transaction::where('invoice_number', $invoice)->firstOrFail();
         $this->assertDatabaseHas('products', ['id' => $product->id, 'stok' => 6]);
 
-        // Kasir menolak pesanan
+        // Kasir membatalkan pesanan belum dibayar
         $this->actingAs($kasir)->patch(route('kasir.qr.reject', $trx->id))->assertRedirect();
 
         $this->assertDatabaseHas('transactions', [
@@ -286,7 +308,33 @@ class QrSelfOrderingTest extends TestCase
             'payment_status' => 'failed',
         ]);
 
-        // Stok kembali utuh menjadi 10
+        // Stok kembali satu kali menjadi 10
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'stok' => 10]);
+
+        // Klik batalkan kedua kali TIDAK BOLEH mengembalikan stok lagi (tetap 10, bukan 14)
+        $this->actingAs($kasir)->patch(route('kasir.qr.reject', $trx->id))->assertRedirect();
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'stok' => 10]);
+
+        // Jika ada data lama tanpa pemotongan stok, pembatalan tidak menambah stok palsu
+        $legacyUnpaid = Transaction::create([
+            'invoice_number' => 'QR-20261204-002919-MRK',
+            'table_number' => 'Meja-01',
+            'customer_name' => 'Data Lama',
+            'order_type' => 'qr',
+            'total_amount' => 12000,
+            'payment_status' => 'pending',
+            'order_status' => 'baru',
+            'payment_method' => 'Bayar di Kasir',
+            'token' => 'legacytoken1234567890123456789012',
+        ]);
+        \App\Models\TransactionDetail::create([
+            'transaction_id' => $legacyUnpaid->id,
+            'product_id' => $product->id,
+            'qty' => 3,
+            'price' => 12000,
+            'subtotal' => 36000,
+        ]);
+        $this->actingAs($kasir)->patch(route('kasir.qr.reject', $legacyUnpaid->id))->assertRedirect();
         $this->assertDatabaseHas('products', ['id' => $product->id, 'stok' => 10]);
 
         // Muncul di panel Riwayat Pesanan & Transaksi dan tidak lagi di daftar Pesanan QR aktif
@@ -298,6 +346,33 @@ class QrSelfOrderingTest extends TestCase
             ->assertOk()
             ->assertSee($invoice)
             ->assertSee('Ditolak');
+    }
+
+    public function test_legacy_data_short_code_search_and_indonesian_date_format(): void
+    {
+        $kasir = $this->createKasir();
+        $legacy = Transaction::forceCreate([
+            'invoice_number' => 'QR-20261204-004119-MRK',
+            'table_number' => 'Meja-01',
+            'customer_name' => 'Budi',
+            'order_type' => 'qr',
+            'total_amount' => 45000,
+            'payment_status' => 'pending',
+            'order_status' => 'baru',
+            'payment_method' => 'Bayar di Kasir',
+            'token' => 'legacytoken9999999999999999999999',
+            'created_at' => \Carbon\Carbon::create(2026, 12, 4, 0, 41, 19),
+            'updated_at' => \Carbon\Carbon::create(2026, 12, 4, 0, 41, 19),
+        ]);
+
+        $this->assertSame('MRK-41', $legacy->short_code);
+        $this->assertSame('4 Des 2026, 00.41', $legacy->formatted_date);
+
+        // Kasir bisa mencari data lama memakai kode pendek MRK-41
+        $this->actingAs($kasir)->get(route('kasir.qr.index', ['search' => 'MRK-41']))
+            ->assertOk()
+            ->assertSee('QR-20261204-004119-MRK')
+            ->assertSee('4 Des 2026, 00.41');
     }
 
     public function test_dynamic_table_qr_url_renders_matching_table_header(): void

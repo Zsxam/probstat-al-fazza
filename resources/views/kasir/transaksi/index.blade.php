@@ -1,11 +1,11 @@
 @extends('layouts.kasir')
 
-@section('title', 'Transaksi & Riwayat Pesanan')
+@section('title', 'Riwayat Transaksi')
 
 @section('content')
     <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
         <div>
-            <h1 class="text-xl lg:text-3xl font-bold m-0 mb-1.5"><i class="fa-solid fa-money-check-dollar text-primary-brown mr-1.5"></i> Transaksi &amp; Riwayat Pesanan</h1>
+            <h1 class="text-xl lg:text-3xl font-bold m-0 mb-1.5"><i class="fa-solid fa-money-check-dollar text-primary-brown mr-1.5"></i> Riwayat Transaksi</h1>
             <p class="m-0 text-text-muted">Kelola verifikasi pembayaran dan lihat seluruh riwayat Pesanan QR, rincian produk, serta detail transaksi dalam satu halaman.</p>
         </div>
     </div>
@@ -55,10 +55,13 @@
         @endphp
         @foreach($tabs as $key => $info)
             <a href="{{ route('kasir.transaksi.index', array_merge(request()->except('page'), ['tab' => $key])) }}"
+               data-trx-tab="{{ $key }}"
                class="py-2.5 px-4 font-bold rounded-t-lg no-underline text-xs md:text-sm transition {{ $tab === $key ? 'bg-dark-brown text-white' : 'bg-white text-text-medium hover:bg-gray-100' }}">
                 <i class="fa-solid {{ $info['icon'] }} mr-1"></i> {{ $info['label'] }}
-                @if($info['count'] !== null && $info['count'] > 0)
-                    <span class="ml-1 py-0.5 px-2 rounded-full text-xs {{ $tab === $key ? 'bg-primary-brown text-white' : 'bg-gray-200 text-text-dark' }}">{{ $info['count'] }}</span>
+                @if($info['count'] !== null)
+                    <span class="trx-tab-unread hidden ml-1 py-0.5 px-2 rounded-full text-xs font-extrabold {{ $key === 'failed' ? 'bg-danger text-white' : ($key === 'success' ? 'bg-success text-white' : 'bg-warning text-white') }}"
+                          data-tab-key="{{ $key }}"
+                          data-current-count="{{ $info['count'] }}">0</span>
                 @endif
             </a>
         @endforeach
@@ -69,8 +72,8 @@
         <form action="{{ route('kasir.transaksi.index') }}" method="GET" class="flex gap-3.5 items-end flex-wrap text-sm">
             <input type="hidden" name="tab" value="{{ $tab }}">
             <div class="flex-1 min-w-48">
-                <label for="trx-search" class="block mb-1 font-semibold">Cari Invoice / Meja / Pelanggan:</label>
-                <input type="search" id="trx-search" name="search" value="{{ request('search') }}" placeholder="No. Invoice, Meja-01, Nama..." class="w-full p-2 border border-border-dark rounded">
+                <label for="trx-search" class="block mb-1 font-semibold">Cari Kode / Invoice / Meja:</label>
+                <input type="search" id="trx-search" name="search" value="{{ request('search') }}" placeholder="Kode (MRK-01), Invoice, Meja, Nama..." class="w-full p-2 border border-border-dark rounded">
             </div>
             <div class="flex-1 min-w-36">
                 <label for="trx-metode" class="block mb-1 font-semibold">Metode Bayar:</label>
@@ -137,8 +140,9 @@
                     @endphp
                     <tr class="hover:bg-gray-50 align-middle">
                         <td class="py-3.5 px-4 border-b border-border-light whitespace-nowrap">
-                            <div class="font-bold text-dark-brown">{{ $t->invoice_number }}</div>
-                            <div class="text-xs text-text-muted">{{ $t->created_at->format('d M Y, H:i') }}</div>
+                            <div class="font-extrabold text-[#4a3728] tracking-wide">Kode: {{ $t->short_code }}</div>
+                            <div class="text-[11px] text-text-muted font-mono">{{ $t->invoice_number }}</div>
+                            <div class="text-xs text-text-muted mt-0.5">{{ $t->formatted_date }}</div>
                         </td>
                         <td class="py-3.5 px-4 border-b border-border-light whitespace-nowrap">
                             <div>@include('kasir.partials.order-type', ['t' => $t])</div>
@@ -185,17 +189,17 @@
                         <td class="py-3.5 px-4 border-b border-border-light whitespace-nowrap">
                             <div class="flex items-center gap-1.5">
                                 @if($t->payment_status === 'pending' && $t->order_status !== 'ditolak')
-                                    <form action="{{ route('kasir.transaksi.verify', $t->id) }}" method="POST" class="inline" onsubmit="return confirm('Verifikasi pembayaran {{ $t->invoice_number }} sebesar Rp {{ number_format($t->total_amount, 0, ',', '.') }} sebagai Lunas?')">
+                                    <form action="{{ route('kasir.transaksi.verify', $t->id) }}" method="POST" class="inline" onsubmit="if(this.dataset.submitting==='1')return false; if(!confirm('{{ $t->payment_method === 'Bayar di Kasir' ? 'Terima pembayaran Kode ' . $t->short_code . ' sebesar Rp ' . number_format($t->total_amount, 0, ',', '.') . '? Status otomatis menjadi Lunas & Diproses.' : 'Verifikasi pembayaran ' . $t->invoice_number . ' sebesar Rp ' . number_format($t->total_amount, 0, ',', '.') . ' sebagai Lunas?' }}'))return false; this.dataset.submitting='1'; return true;">
                                         @csrf
                                         @method('PATCH')
                                         <button type="submit" class="bg-success text-white border-none py-1.5 px-3 rounded font-bold text-xs cursor-pointer hover:bg-green-700 transition">
-                                            <i class="fa-solid fa-check"></i> Verifikasi
+                                            <i class="fa-solid fa-check"></i> {{ $t->payment_method === 'Bayar di Kasir' ? 'Terima Pembayaran' : 'Verifikasi' }}
                                         </button>
                                     </form>
-                                    <form action="{{ route('kasir.transaksi.reject', $t->id) }}" method="POST" class="inline" onsubmit="return confirm('Tolak transaksi {{ $t->invoice_number }} dan kembalikan stok produk?')">
+                                    <form action="{{ route('kasir.transaksi.reject', $t->id) }}" method="POST" class="inline" onsubmit="if(this.dataset.submitting==='1')return false; if(!confirm('Batalkan transaksi Kode {{ $t->short_code }} ({{ $t->invoice_number }}) dan kembalikan stok produk?'))return false; this.dataset.submitting='1'; return true;">
                                         @csrf
                                         @method('PATCH')
-                                        <button type="submit" class="bg-danger text-white border-none py-1.5 px-2.5 rounded font-bold text-xs cursor-pointer hover:bg-red-700 transition" title="Tolak Pembayaran">
+                                        <button type="submit" class="bg-danger text-white border-none py-1.5 px-2.5 rounded font-bold text-xs cursor-pointer hover:bg-red-700 transition" title="Batalkan Pesanan">
                                             <i class="fa-solid fa-xmark"></i>
                                         </button>
                                     </form>
@@ -226,3 +230,51 @@
         {{ $transactions->links('vendor.pagination.admin') }}
     </div>
 @endsection
+
+@push('scripts')
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const activeTab = @json($tab);
+        const badges = document.querySelectorAll('.trx-tab-unread');
+
+        badges.forEach(badge => {
+            const key = badge.dataset.tabKey;
+            const current = parseInt(badge.dataset.currentCount || '0', 10);
+            const storageKey = 'alfazza_kasir_trx_seen_' + key;
+            const storedRaw = localStorage.getItem(storageKey);
+
+            // Jika belum pernah tercatat atau sedang membuka tab ini, tandai semua sebagai sudah dibaca
+            if (storedRaw === null || activeTab === key) {
+                localStorage.setItem(storageKey, String(current));
+                badge.classList.add('hidden');
+                return;
+            }
+
+            let seen = parseInt(storedRaw, 10);
+            if (isNaN(seen) || current < seen) {
+                seen = current;
+                localStorage.setItem(storageKey, String(seen));
+            }
+
+            const unread = current - seen;
+            if (unread > 0) {
+                badge.textContent = unread;
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+        });
+
+        document.querySelectorAll('a[data-trx-tab]').forEach(link => {
+            link.addEventListener('click', function () {
+                const key = this.dataset.trxTab;
+                const badge = this.querySelector('.trx-tab-unread');
+                if (badge) {
+                    localStorage.setItem('alfazza_kasir_trx_seen_' + key, badge.dataset.currentCount || '0');
+                    badge.classList.add('hidden');
+                }
+            });
+        });
+    });
+</script>
+@endpush

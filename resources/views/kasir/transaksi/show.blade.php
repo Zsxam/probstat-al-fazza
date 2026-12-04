@@ -55,8 +55,12 @@
 
             <div class="space-y-2.5 text-sm">
                 <div class="flex justify-between">
+                    <span class="text-text-muted">Kode Pesanan</span>
+                    <strong class="text-[#4a3728] tracking-wide">{{ $transaksi->short_code }}</strong>
+                </div>
+                <div class="flex justify-between">
                     <span class="text-text-muted">No. Invoice</span>
-                    <strong class="text-dark-brown">{{ $transaksi->invoice_number }}</strong>
+                    <strong class="text-dark-brown font-mono text-xs">{{ $transaksi->invoice_number }}</strong>
                 </div>
                 <div class="flex justify-between">
                     <span class="text-text-muted">Nomor Meja</span>
@@ -68,7 +72,7 @@
                 </div>
                 <div class="flex justify-between">
                     <span class="text-text-muted">Waktu Transaksi</span>
-                    <span>{{ $transaksi->created_at->format('d M Y, H:i') }}</span>
+                    <span>{{ $transaksi->formatted_date }}</span>
                 </div>
                 <div class="flex justify-between">
                     <span class="text-text-muted">Metode Pembayaran</span>

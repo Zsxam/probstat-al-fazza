@@ -160,7 +160,23 @@ class CheckoutService
                 throw new Exception('Keranjang pesanan kosong!');
             }
 
-            $invoice = 'QR-' . date('Ymd-His') . '-' . strtoupper(\Illuminate\Support\Str::random(3));
+            $todayPrefix = 'QR-' . date('Ymd') . '-';
+            $dailySeq = Transaction::where('invoice_number', 'like', $todayPrefix . '%')
+                ->lockForUpdate()
+                ->count() + 1;
+            $lettersPool = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+            do {
+                $alpha = $lettersPool[random_int(0, strlen($lettersPool) - 1)]
+                    . $lettersPool[random_int(0, strlen($lettersPool) - 1)]
+                    . $lettersPool[random_int(0, strlen($lettersPool) - 1)];
+                $shortCode = $alpha . '-' . str_pad((string) $dailySeq, 2, '0', STR_PAD_LEFT);
+                $existsToday = Transaction::where('invoice_number', 'like', $todayPrefix . '%-' . $shortCode)->exists();
+                if ($existsToday) {
+                    $dailySeq++;
+                }
+            } while ($existsToday);
+
+            $invoice = 'QR-' . date('Ymd-His') . '-' . $shortCode;
             $serverGrandTotal = 0;
             $validItems = [];
 
@@ -275,26 +291,78 @@ class CheckoutService
         }
     }
 
-    public function rejectQrOrder(Transaction $transaction): void
+    /**
+     * Terima pembayaran pesanan QR secara atomik & idempoten (anti klik ganda).
+     * Untuk metode "Bayar di Kasir": sekali klik langsung mengubah payment_status = success dan order_status = diproses.
+     */
+    public function acceptCashierPayment(Transaction $transaction, ?int $kasirId = null): array
     {
-        DB::transaction(function () use ($transaction) {
-            $locked = Transaction::with('details')->lockForUpdate()->findOrFail($transaction->id);
+        $becameDiproses = false;
 
-            if ($locked->order_status === 'ditolak') {
-                return;
+        $result = DB::transaction(function () use ($transaction, $kasirId, &$becameDiproses) {
+            $locked = Transaction::lockForUpdate()->findOrFail($transaction->id);
+
+            if ($locked->order_status === 'ditolak' || $locked->payment_status === 'failed') {
+                return ['status' => 'rejected', 'transaction' => $locked];
             }
 
-            foreach ($locked->details as $detail) {
-                $product = Product::where('id', $detail->product_id)->lockForUpdate()->first();
-                if ($product) {
-                    $product->increment('stok', $detail->qty);
+            if ($locked->payment_status === 'success') {
+                return ['status' => 'already_paid', 'transaction' => $locked];
+            }
 
-                    InventoryLog::create([
-                        'product_id' => $product->id,
-                        'tipe' => 'masuk',
-                        'jumlah' => $detail->qty,
-                        'keterangan' => 'Pengembalian Stok - Pesanan QR Ditolak (' . $locked->invoice_number . ')',
-                    ]);
+            $updates = [
+                'payment_status' => 'success',
+                'amount_paid' => $locked->total_amount,
+                'user_id' => $kasirId,
+            ];
+
+            if ($locked->payment_method === 'Bayar di Kasir' && in_array($locked->order_status, ['baru', 'dikonfirmasi'], true)) {
+                $updates['order_status'] = 'diproses';
+                $becameDiproses = true;
+            }
+
+            $locked->update($updates);
+
+            return ['status' => 'processed', 'transaction' => $locked->fresh()];
+        });
+
+        if ($becameDiproses && $result['status'] === 'processed') {
+            app(WebPushService::class)->notifyOrderStatusChanged($result['transaction'], 'diproses');
+        }
+
+        return $result;
+    }
+
+    public function rejectQrOrder(Transaction $transaction): bool
+    {
+        $cancelled = DB::transaction(function () use ($transaction) {
+            $locked = Transaction::with('details')->lockForUpdate()->findOrFail($transaction->id);
+
+            if ($locked->order_status === 'ditolak' || $locked->payment_status === 'failed' || $locked->payment_status === 'success' || $locked->order_status === 'selesai') {
+                return false;
+            }
+
+            $invoiceTag = '(' . $locked->invoice_number . ')';
+            $wasDeducted = InventoryLog::where('tipe', 'keluar')
+                ->where('keterangan', 'like', '%' . $invoiceTag . '%')
+                ->exists();
+            $alreadyRestored = InventoryLog::where('tipe', 'masuk')
+                ->where('keterangan', 'like', '%' . $invoiceTag . '%')
+                ->exists();
+
+            if ($wasDeducted && !$alreadyRestored) {
+                foreach ($locked->details as $detail) {
+                    $product = Product::where('id', $detail->product_id)->lockForUpdate()->first();
+                    if ($product) {
+                        $product->increment('stok', $detail->qty);
+
+                        InventoryLog::create([
+                            'product_id' => $product->id,
+                            'tipe' => 'masuk',
+                            'jumlah' => $detail->qty,
+                            'keterangan' => 'Pengembalian Stok - Pesanan QR Ditolak (' . $locked->invoice_number . ')',
+                        ]);
+                    }
                 }
             }
 
@@ -304,7 +372,18 @@ class CheckoutService
             }
 
             $locked->update($updateData);
+
+            return true;
         });
+
+        if ($cancelled) {
+            $fresh = Transaction::find($transaction->id);
+            if ($fresh) {
+                app(WebPushService::class)->notifyOrderStatusChanged($fresh, 'ditolak');
+            }
+        }
+
+        return $cancelled;
     }
 
     public function processCustomOrder($data, $invoice, $totalAmount)

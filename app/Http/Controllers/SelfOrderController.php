@@ -6,6 +6,7 @@ use App\Models\DiningTable;
 use App\Models\Product;
 use App\Models\Transaction;
 use App\Services\CheckoutService;
+use App\Services\WebPushService;
 use Illuminate\Http\Request;
 
 class SelfOrderController extends Controller
@@ -148,8 +149,36 @@ class SelfOrderController extends Controller
 
         $linkedTable = DiningTable::where('nomor_meja', $transaksi->table_number)->first();
         $tableSlug = $linkedTable?->slug ?? strtolower(str_replace(' ', '-', $transaksi->table_number ?? 'meja-01'));
+        $vapidPublicKey = app(WebPushService::class)->getPublicKey();
 
-        return view('order.status', compact('transaksi', 'tableSlug'));
+        return view('order.status', compact('transaksi', 'tableSlug', 'vapidPublicKey'));
+    }
+
+    public function storePushSubscription(Request $request, string $invoice, WebPushService $webPushService)
+    {
+        $transaksi = Transaction::where('invoice_number', $invoice)
+            ->where('order_type', 'qr')
+            ->firstOrFail();
+
+        $providedToken = (string) ($request->query('token') ?: $request->input('token', ''));
+        if (!$transaksi->token || !hash_equals($transaksi->token, $providedToken)) {
+            return response()->json(['success' => false, 'error' => 'Token pesanan tidak valid.'], 403);
+        }
+
+        $validated = $request->validate([
+            'endpoint' => 'required|url|max:2000',
+            'keys' => 'required|array',
+            'keys.p256dh' => 'required|string|max:255',
+            'keys.auth' => 'required|string|max:255',
+            'contentEncoding' => 'nullable|string|max:32',
+        ]);
+
+        $webPushService->saveSubscriptionForOrder($transaksi, $validated);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Notifikasi untuk pesanan ini berhasil diaktifkan.',
+        ]);
     }
 
     public function statusCheck(Request $request, string $invoice)
@@ -163,13 +192,17 @@ class SelfOrderController extends Controller
             return response()->json(['error' => 'Token tidak valid'], 403);
         }
 
+        $isBayarDiKasir = $transaksi->payment_method === 'Bayar di Kasir';
+
         $statusMessages = [
-            'baru' => 'Pesanan Anda telah diterima',
+            'baru' => $isBayarDiKasir ? 'Menunggu pembayaran di kasir' : 'Pesanan Anda telah diterima',
             'dikonfirmasi' => 'Pesanan Anda telah Dikonfirmasi oleh kasir',
-            'diproses' => 'Pesanan Anda sedang Diproses',
+            'diproses' => $isBayarDiKasir && $transaksi->payment_status === 'success'
+                ? 'Pembayaran diterima! Pesanan Anda sedang Diproses'
+                : 'Pesanan Anda sedang Diproses',
             'siap_disajikan' => 'Pesanan Anda sudah Siap Disajikan',
             'selesai' => 'Pesanan Anda telah Selesai',
-            'ditolak' => 'Mohon maaf, pesanan Anda Ditolak oleh kasir',
+            'ditolak' => 'Mohon maaf, pesanan Anda Dibatalkan oleh kasir',
         ];
 
         return response()->json([

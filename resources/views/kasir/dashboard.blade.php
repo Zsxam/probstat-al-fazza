@@ -65,8 +65,11 @@
                 <tbody>
                     @forelse($pesananTerbaru as $t)
                     <tr class="hover:bg-gray-50">
-                        <td class="py-3 px-4 border-b border-border-light">{{ $t->created_at->format('d M Y, H:i') }}</td>
-                        <td class="py-3 px-4 border-b border-border-light"><strong>{{ $t->invoice_number }}</strong></td>
+                        <td class="py-3 px-4 border-b border-border-light">{{ $t->formatted_date }}</td>
+                        <td class="py-3 px-4 border-b border-border-light">
+                            <strong>{{ $t->short_code }}</strong>
+                            <div class="text-xs text-text-muted font-mono">{{ $t->invoice_number }}</div>
+                        </td>
                         <td class="py-3 px-4 border-b border-border-light">@include('kasir.partials.order-type', ['t' => $t])</td>
                         <td class="py-3 px-4 border-b border-border-light"><strong>Rp {{ number_format($t->total_amount, 0, ',', '.') }}</strong></td>
                         <td class="py-3 px-4 border-b border-border-light">@include('kasir.partials.status-badge', ['t' => $t])</td>

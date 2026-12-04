@@ -60,12 +60,7 @@ class PaymentController extends Controller
         }
 
         if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function ($q) use ($search) {
-                $q->where('invoice_number', 'like', '%' . $search . '%')
-                    ->orWhere('customer_name', 'like', '%' . $search . '%')
-                    ->orWhere('table_number', 'like', '%' . $search . '%');
-            });
+            $query->whereMatchesQrSearch((string) $request->search);
         }
 
         if ($request->filled('metode')) {
@@ -117,28 +112,22 @@ class PaymentController extends Controller
     {
         $transaction = Transaction::where('order_type', 'qr')->findOrFail($id);
 
-        if ($transaction->order_status === 'ditolak') {
-            return redirect()->back()->with('error', 'Transaksi yang sudah ditolak tidak dapat diverifikasi.');
+        $result = $this->checkoutService->acceptCashierPayment($transaction, Auth::id());
+        $updated = $result['transaction'];
+
+        if ($result['status'] === 'rejected') {
+            return redirect()->back()->with('error', 'Transaksi yang sudah dibatalkan/ditolak tidak dapat diverifikasi.');
         }
 
-        if ($transaction->payment_status === 'success') {
-            return redirect()->back()->with('success', 'Transaksi ' . $transaction->invoice_number . ' sudah lunas.');
+        if ($result['status'] === 'already_paid') {
+            return redirect()->back()->with('info', 'Transaksi ' . $updated->invoice_number . ' sudah lunas sebelumnya.');
         }
 
-        DB::transaction(function () use ($transaction) {
-            $locked = Transaction::lockForUpdate()->findOrFail($transaction->id);
-            if ($locked->payment_status === 'success') {
-                return;
-            }
+        if ($updated->payment_method === 'Bayar di Kasir') {
+            return redirect()->back()->with('success', 'Pembayaran ' . $updated->short_code . ' (' . $updated->invoice_number . ') diterima (Lunas) dan pesanan sedang Diproses.');
+        }
 
-            $locked->update([
-                'payment_status' => 'success',
-                'amount_paid' => $locked->total_amount,
-                'user_id' => Auth::id(),
-            ]);
-        });
-
-        return redirect()->back()->with('success', 'Pembayaran transaksi ' . $transaction->invoice_number . ' berhasil diverifikasi (Lunas).');
+        return redirect()->back()->with('success', 'Pembayaran transaksi ' . $updated->invoice_number . ' berhasil diverifikasi (Lunas).');
     }
 
     public function reject($id)
@@ -146,12 +135,19 @@ class PaymentController extends Controller
         $transaction = Transaction::where('order_type', 'qr')->findOrFail($id);
 
         if ($transaction->payment_status === 'success') {
-            return redirect()->back()->with('error', 'Transaksi yang sudah lunas tidak dapat ditolak.');
+            return redirect()->back()->with('error', 'Transaksi yang sudah lunas tidak dapat dibatalkan.');
         }
 
-        $this->checkoutService->rejectQrOrder($transaction);
+        if ($transaction->order_status === 'ditolak' || $transaction->payment_status === 'failed') {
+            return redirect()->back()->with('info', 'Transaksi ' . $transaction->invoice_number . ' sudah dibatalkan sebelumnya.');
+        }
 
-        return redirect()->back()->with('success', 'Transaksi ' . $transaction->invoice_number . ' ditolak dan stok produk telah dikembalikan.');
+        $cancelled = $this->checkoutService->rejectQrOrder($transaction);
+        if (!$cancelled) {
+            return redirect()->back()->with('info', 'Transaksi ' . $transaction->invoice_number . ' tidak dapat dibatalkan ulang.');
+        }
+
+        return redirect()->back()->with('success', 'Transaksi ' . $transaction->invoice_number . ' dibatalkan dan stok produk telah dikembalikan.');
     }
 
     public function destroy($id)
@@ -165,6 +161,7 @@ class PaymentController extends Controller
         $invoice = $transaction->invoice_number;
 
         DB::transaction(function () use ($transaction) {
+            $transaction->pushSubscriptions()->delete();
             $transaction->details()->delete();
             $transaction->delete();
         });
