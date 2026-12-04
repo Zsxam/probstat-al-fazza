@@ -85,7 +85,7 @@
                     <div class="flex flex-col md:flex-row justify-between items-start md:items-center px-3 md:px-8 pb-3 md:pb-5 mt-auto gap-2">
                         <p class="text-sm md:text-xl font-bold">Rp {{ number_format($p->harga, 0, ',', '.') }}</p>
                         <div class="flex flex-row gap-1.5 md:gap-2.5 w-full md:w-auto">
-                            <button class="flex-1 md:flex-none bg-secondary text-white border-none py-1.5 md:py-2.5 px-0 md:px-5 rounded font-bold cursor-pointer hover:bg-dark-brown text-xs md:text-base" onclick="addToCart('{{ $p->id }}', '{{ $p->nama }}', {{ $p->harga }}, '{{ asset($p->gambar) }}', 1, {{ $p->stok }})">Beli</button>
+                            <button class="flex-1 md:flex-none bg-secondary text-white border-none py-1.5 md:py-2.5 px-0 md:px-5 rounded font-bold cursor-pointer hover:bg-dark-brown text-xs md:text-base" onclick="addToCart('{{ $p->id }}', '{{ $p->nama }}', {{ $p->harga }}, '{{ asset($p->gambar) }}')">Beli</button>
                             <a href="{{ url('/detail/' . $p->id) }}" class="flex-1 md:flex-none bg-primary-brown text-white border-none py-1.5 md:py-2.5 px-0 md:px-5 rounded font-bold cursor-pointer no-underline block text-center hover:bg-dark-brown text-xs md:text-base">Detail</a>
                         </div>
                     </div>
@@ -110,7 +110,7 @@
     <h2 class="text-center my-10 font-extrabold text-2xl md:text-3xl text-black">Tentang Kami</h2>
     <section class="flex flex-wrap lg:flex-nowrap items-center lg:mx-[13%] mx-[5%] mb-12 bg-[#FFF5F5] rounded-3xl shadow-[0_8px_20px_rgba(0,0,0,0.05)] overflow-hidden border border-[#F0E6DD]">
         <div class="lg:w-1/2 w-full h-full">
-            <img loading="lazy" src="{{ asset('assets/img/tempat2.png') }}" alt="Dapur Al-Fazza Bakery" class="w-full h-full lg:min-h-132.5 min-h-64 object-cover block"> 
+            <img loading="lazy" src="{{ asset('assets/img/tempat.png') }}" alt="Dapur Al-Fazza Bakery" class="w-full h-full lg:min-h-132.5 min-h-64 object-cover block"> 
         </div>
         <div class="lg:w-1/2 w-full py-10 px-8 md:px-12 text-center lg:text-left flex flex-col items-center lg:items-start">
             <h3 class="text-2xl md:text-3xl text-black mb-5 font-extrabold">Kisah di Balik Al-Fazza</h3>
@@ -118,6 +118,7 @@
             <button class="bg-[#BFA186] text-white border-none py-3 px-8 rounded shadow-sm text-sm md:text-base font-bold cursor-pointer transition-colors duration-300 ease-in hover:bg-[#A58B76]" onclick="window.location.href='{{ url('/about') }}'">Jelajahi Kami</button>
         </div>
     </section>
+    <script src="{{ asset('assets/js/script.js') }}?v={{ time() }}"></script>
     <script>
         document.addEventListener("DOMContentLoaded", function() {
             if (!sessionStorage.getItem('welcome_shown')) {

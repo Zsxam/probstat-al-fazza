@@ -20,7 +20,7 @@
             </div>
             
             <div class="fixed top-0 -right-full w-64 h-screen bg-dark-brown flex-col items-start pt-20 px-8 lg:px-0 pb-10 z-[1050] transition-all duration-300 ease-in-out shadow-[-5px_0_20px_rgba(0,0,0,0.2)] lg:static lg:w-auto lg:h-auto lg:bg-transparent lg:flex-row lg:items-center lg:p-0 lg:shadow-none flex [&.open]:right-0" id="main-nav">
-                <ul class="list-none flex flex-col lg:flex-row w-full lg:w-auto gap-0 lg:gap-8">
+                <ul class="list-none flex flex-col lg:flex-row w-full lg:w-auto gap-0 lg:gap-12">
                     <li class="w-full lg:w-auto border-b border-white/10 lg:border-none"><a href="{{ url('/') }}" class="block py-3.5 lg:py-0 text-lg md:text-lg no-underline font-semibold transition-all duration-300 {{ request()->is('/') ? 'lg:text-dark-brown underline underline-offset-8' : 'text-white hover:text-dark-brown' }}">Beranda</a></li>
                     <li class="w-full lg:w-auto border-b border-white/10 lg:border-none relative inline-block group dropdown" id="categories-dropdown">
                         <a href="#" class="block py-3.5 lg:py-0 text-lg md:text-lg no-underline font-semibold after:content-[''] after:absolute after:w-full after:h-5 after:-bottom-5 after:left-0 transition-all duration-300 {{ request()->is('kategori') ? 'lg:text-dark-brown underline underline-offset-8' : 'text-white hover:text-dark-brown' }}">Kategori</a>
@@ -32,8 +32,6 @@
                         </ul>
                     </li>
                     <li class="w-full lg:w-auto border-b border-white/10 lg:border-none"><a href="{{ url('/custom-order') }}" class="block py-3.5 lg:py-0 text-lg lg:text-lg no-underline font-semibold transition-all duration-300 {{ request()->is('custom-order') ? 'lg:text-dark-brown underline underline-offset-8' : 'text-white hover:text-dark-brown' }}">Custom Cake</a></li>
-                    <li class="w-full lg:w-auto border-b border-white/10 lg:border-none"><a href="{{ route('self-order.index') }}" class="block py-3.5 lg:py-0 text-lg lg:text-lg no-underline font-semibold transition-all duration-300 {{ request()->is('pesan-mandiri*') ? 'lg:text-dark-brown underline underline-offset-8' : 'text-white hover:text-dark-brown' }}">Pesan Mandiri</a></li>
-                    <li class="w-full lg:w-auto border-b border-white/10 lg:border-none"><a href="{{ route('tracking.index') }}" class="block py-3.5 lg:py-0 text-lg lg:text-lg no-underline font-semibold transition-all duration-300 {{ request()->is('lacak*') ? 'lg:text-dark-brown underline underline-offset-8' : 'text-white hover:text-dark-brown' }}">Lacak Pesanan</a></li>
                     <li class="w-full lg:w-auto border-b border-white/10 lg:border-none"><a href="{{ url('/about') }}" class="block py-3.5 lg:py-0 text-lg lg:text-lg no-underline font-semibold transition-all duration-300 {{ request()->is('about') ? 'lg:text-dark-brown underline underline-offset-8' : 'text-white hover:text-dark-brown' }}">Tentang Kami</a></li>
                 </ul>
             </div>

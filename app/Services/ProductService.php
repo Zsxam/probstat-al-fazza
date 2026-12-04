@@ -23,11 +23,12 @@ class ProductService
         return Product::create([
             'nama' => $data['nama'],
             'tipe' => $data['tipe'],
-            'kategori' => $data['kategori'],
+            'kategori' => strtolower($data['kategori']),
             'harga' => $data['harga'],
-            'stok' => $data['stok'],
+            'stok' => $data['stok'] ?? 0,
+            'is_available' => isset($data['is_available']) ? (bool) $data['is_available'] : true,
             'deskripsi' => $data['deskripsi'],
-            'bahan' => $data['bahan'],
+            'bahan' => $data['bahan'] ?? '-',
             'saran_penyimpanan' => $data['saran_penyimpanan'] ?? null,
             'gambar' => $gambarPath,
             'rating' => 4.9, // Default rating
@@ -39,7 +40,7 @@ class ProductService
         $gambarPath = $product->gambar; 
 
         if ($imageFile) {
-            if (File::exists(public_path($product->gambar))) {
+            if ($product->gambar && File::exists(public_path($product->gambar))) {
                 File::delete(public_path($product->gambar));
             }
 
@@ -51,16 +52,26 @@ class ProductService
             $gambarPath = $targetDirektori . '/' . $namaFile;
         }
 
-        $product->update([
+        $updatePayload = [
             'nama' => $data['nama'],
             'tipe' => $data['tipe'],
-            'kategori' => $data['kategori'],
+            'kategori' => strtolower($data['kategori']),
             'harga' => $data['harga'],
             'deskripsi' => $data['deskripsi'],
-            'bahan' => $data['bahan'],
+            'bahan' => $data['bahan'] ?? $product->bahan ?? '-',
             'saran_penyimpanan' => $data['saran_penyimpanan'] ?? null,
             'gambar' => $gambarPath,
-        ]);
+        ];
+
+        if (array_key_exists('stok', $data)) {
+            $updatePayload['stok'] = $data['stok'];
+        }
+
+        if (array_key_exists('is_available', $data)) {
+            $updatePayload['is_available'] = (bool) $data['is_available'];
+        }
+
+        $product->update($updatePayload);
 
         return $product;
     }
