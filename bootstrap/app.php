@@ -25,7 +25,12 @@ return Application::configure(basePath: dirname(__DIR__))
         
         // 3. Arahkan user yang sudah login sesuai jabatannya jika mencoba buka /login
         $middleware->redirectUsersTo(function () {
-            return auth()->user()->role === 'admin' ? '/admin/dashboard' : '/kasir/dashboard';
+            $role = auth()->user()->role;
+            return match ($role) {
+                'admin' => '/admin/dashboard',
+                'kurir' => '/kurir/dashboard',
+                default => '/kasir/dashboard',
+            };
         });
         
     })

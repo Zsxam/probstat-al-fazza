@@ -12,12 +12,18 @@ class Transaction extends Model
     protected $fillable = [
         'invoice_number',
         'user_id',
+        'courier_id',
         'customer_name',
         'table_number',
         'customer_email',
         'customer_phone', 
         'delivery_address',
         'delivery_date',
+        'shipping_method',
+        'shipping_cost',
+        'shipping_distance_km',
+        'expedition_service',
+        'tracking_number',
         'is_sameday',
         'estimated_arrival',
         'courier_name',
@@ -42,12 +48,19 @@ class Transaction extends Model
 
     protected $casts = [
         'is_sameday' => 'boolean',
+        'shipping_cost' => 'integer',
+        'shipping_distance_km' => 'float',
         'courier_lat' => 'float',
         'courier_lng' => 'float',
         'destination_lat' => 'float',
         'destination_lng' => 'float',
         'courier_updated_at' => 'datetime',
     ];
+
+    public function courier()
+    {
+        return $this->belongsTo(User::class, 'courier_id');
+    }
 
     public function details()
     {

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Models\Transaction;
 use App\Models\OrderStatusLog;
+use App\Models\User;
 use App\Services\CheckoutService;
 use App\Http\Requests\UpdateOrderStatusRequest;
 
@@ -13,9 +14,12 @@ class OrderController extends Controller
 {
     public function pesananIndex(Request $request)
     {
-        $query = Transaction::with(['details.product' => function ($q) {
-            $q->withTrashed();
-        }])
+        $query = Transaction::with([
+            'details.product' => function ($q) {
+                $q->withTrashed();
+            },
+            'courier',
+        ])
             ->where('payment_status', 'success');
 
         if ($request->filled('status')) {
@@ -31,13 +35,89 @@ class OrderController extends Controller
             $query->where(function ($q) use ($search) {
                 $q->where('invoice_number', 'like', "%{$search}%")
                   ->orWhere('customer_name', 'like', "%{$search}%")
-                  ->orWhere('table_number', 'like', "%{$search}%");
+                  ->orWhere('table_number', 'like', "%{$search}%")
+                  ->orWhere('tracking_number', 'like', "%{$search}%");
             });
         }
 
         $pesanan = $query->orderBy('created_at', 'desc')->paginate(10)->withQueryString();
+        $activeCouriers = User::where('role', 'kurir')->where('is_active', true)->orderBy('name')->get();
 
-        return view('admin.pesanan.index', compact('pesanan'));
+        return view('admin.pesanan.index', compact('pesanan', 'activeCouriers'));
+    }
+
+    /**
+     * Tugaskan kurir internal ke pesanan tertentu (agar muncul di dashboard login Kurir)
+     */
+    public function assignCourier(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'courier_id' => 'required|integer|exists:users,id',
+        ]);
+
+        $courier = User::where('id', $validated['courier_id'])->where('role', 'kurir')->firstOrFail();
+        $transaction = Transaction::findOrFail($id);
+
+        $updateData = [
+            'courier_id' => $courier->id,
+            'courier_name' => $courier->name,
+            'courier_phone' => $courier->phone ?? '081221315946',
+        ];
+
+        if ($transaction->courier_lat === null || $transaction->courier_lng === null) {
+            $updateData['courier_lat'] = CheckoutService::STORE_LAT;
+            $updateData['courier_lng'] = CheckoutService::STORE_LNG;
+            $updateData['courier_updated_at'] = now();
+        }
+
+        $transaction->update($updateData);
+
+        OrderStatusLog::create([
+            'transaction_id' => $transaction->id,
+            'status' => $transaction->order_status,
+            'title' => 'Kurir Ditugaskan (' . $courier->name . ')',
+            'description' => "Pesanan telah ditugaskan kepada kurir internal {$courier->name}.",
+        ]);
+
+        return redirect()->route('admin.pesanan.index')->with('success', "Kurir {$courier->name} berhasil ditugaskan untuk invoice {$transaction->invoice_number}!");
+    }
+
+    /**
+     * Input nomor resi pengiriman ekspedisi luar kota (Khusus Cookies)
+     */
+    public function updateResi(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'expedition_service' => 'required|string|max:60',
+            'tracking_number' => 'required|string|max:100',
+        ]);
+
+        $transaction = Transaction::findOrFail($id);
+
+        $transaction->update([
+            'shipping_method' => 'ekspedisi',
+            'expedition_service' => $validated['expedition_service'],
+            'tracking_number' => strtoupper(trim($validated['tracking_number'])),
+            'order_status' => $transaction->order_status === 'selesai' ? 'selesai' : 'dikirim',
+            'estimated_arrival' => 'Dikirim via ' . $validated['expedition_service'] . ' (Resi: ' . strtoupper(trim($validated['tracking_number'])) . ')',
+        ]);
+
+        OrderStatusLog::create([
+            'transaction_id' => $transaction->id,
+            'status' => 'dikirim',
+            'title' => 'Paket Diserahkan ke Ekspedisi (' . $validated['expedition_service'] . ')',
+            'description' => 'Nomor Resi: ' . strtoupper(trim($validated['tracking_number'])) . '. Paket sedang dikirim ke alamat luar kota Anda.',
+        ]);
+
+        if ($transaction->customer_email) {
+            try {
+                \Illuminate\Support\Facades\Mail::to($transaction->customer_email)->send(new \App\Mail\OrderStatusUpdated($transaction));
+            } catch (\Exception $e) {
+                \Illuminate\Support\Facades\Log::error('Gagal kirim email resi: ' . $e->getMessage());
+            }
+        }
+
+        return redirect()->route('admin.pesanan.index')->with('success', 'Nomor resi ekspedisi berhasil disimpan & status diubah ke Dikirim!');
     }
 
     public function pesananUpdateStatus(UpdateOrderStatusRequest $request, $id)

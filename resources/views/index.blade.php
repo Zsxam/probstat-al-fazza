@@ -110,7 +110,7 @@
     <h2 class="text-center my-10 font-extrabold text-2xl md:text-3xl text-black">Tentang Kami</h2>
     <section class="flex flex-wrap lg:flex-nowrap items-center lg:mx-[13%] mx-[5%] mb-12 bg-[#FFF5F5] rounded-3xl shadow-[0_8px_20px_rgba(0,0,0,0.05)] overflow-hidden border border-[#F0E6DD]">
         <div class="lg:w-1/2 w-full h-full">
-            <img loading="lazy" src="{{ asset('assets/img/tempat.png') }}" alt="Dapur Al-Fazza Bakery" class="w-full h-full lg:min-h-132.5 min-h-64 object-cover block"> 
+            <img loading="lazy" src="{{ asset('assets/img/tempat2.png') }}" alt="Dapur Al-Fazza Bakery" class="w-full h-full lg:min-h-132.5 min-h-64 object-cover block"> 
         </div>
         <div class="lg:w-1/2 w-full py-10 px-8 md:px-12 text-center lg:text-left flex flex-col items-center lg:items-start">
             <h3 class="text-2xl md:text-3xl text-black mb-5 font-extrabold">Kisah di Balik Al-Fazza</h3>

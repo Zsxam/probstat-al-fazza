@@ -20,6 +20,179 @@ class CheckoutService
     public const STORE_LAT = -6.9484908;
     public const STORE_LNG = 107.7289165;
 
+    // Aturan Pengiriman Hybrid (Dalam Kota Maks 15 km & Ekspedisi Luar Kota Khusus Cookies)
+    public const MAX_LOCAL_RADIUS_KM = 15.0;
+
+    public const EXPEDITION_RATES = [
+        'JNE Reguler' => 18000,
+        'J&T Express' => 20000,
+        'Paxel Next-Day' => 28000,
+    ];
+
+    public function calculateHaversineKm(float $lat1, float $lon1, float $lat2, float $lon2): float
+    {
+        $earthRadius = 6371;
+        $dLat = deg2rad($lat2 - $lat1);
+        $dLon = deg2rad($lon2 - $lon1);
+        $a = sin($dLat / 2) * sin($dLat / 2)
+            + cos(deg2rad($lat1)) * cos(deg2rad($lat2))
+            * sin($dLon / 2) * sin($dLon / 2);
+        return $earthRadius * (2 * atan2(sqrt($a), sqrt(1 - $a)));
+    }
+
+    /**
+     * Hitung ongkir kurir internal Al-Fazza berdasarkan jarak jalan (km):
+     * <= 2 km: Gratis Ongkir (Rp 0)
+     * > 2 km s/d 15 km: Rp 5.000 (base) + Rp 2.500 per km tambahan
+     */
+    public function calculateLocalShippingCost(float $distanceKm): int
+    {
+        if ($distanceKm <= 2.0) {
+            return 0;
+        }
+        $extraKm = (int) ceil($distanceKm - 2.0);
+        return 5000 + ($extraKm * 2500);
+    }
+
+    /**
+     * Validasi kelayakan pengiriman & hitung ongkir secara aman di sisi server.
+     */
+    public function evaluateShippingQuote(
+        array $items,
+        string $shippingMethod = 'kurir_toko',
+        ?float $destLat = null,
+        ?float $destLng = null,
+        ?string $expeditionService = null,
+        ?float $clientRoadKm = null
+    ): array {
+        $productIds = collect($items)->pluck('id')->filter()->unique()->values()->all();
+        $products = Product::whereIn('id', $productIds)->get()->keyBy('id');
+
+        $subtotal = 0;
+        $nonCookieNames = [];
+        foreach ($items as $item) {
+            $pid = $item['id'] ?? null;
+            $prod = $pid ? ($products[$pid] ?? null) : null;
+            if (!$prod) {
+                continue;
+            }
+            $qty = (int) ($item['quantity'] ?? $item['qty'] ?? 1);
+            $subtotal += $prod->harga * $qty;
+            if (strtolower((string) $prod->kategori) !== 'cookies') {
+                $nonCookieNames[] = $prod->nama;
+            }
+        }
+
+        $allCookies = count($nonCookieNames) === 0 && $products->count() > 0;
+        $distanceKm = null;
+
+        if ($destLat !== null && $destLng !== null) {
+            $straightKm = $this->calculateHaversineKm(self::STORE_LAT, self::STORE_LNG, $destLat, $destLng);
+            if ($clientRoadKm !== null && $clientRoadKm >= ($straightKm * 0.85) && $clientRoadKm <= max(3.0, $straightKm * 2.5)) {
+                $distanceKm = round($clientRoadKm, 2);
+            } else {
+                $distanceKm = round($straightKm * 1.25, 2);
+            }
+        }
+
+        if ($shippingMethod === 'ambil_toko') {
+            return [
+                'allowed' => true,
+                'message' => 'Gratis Ongkir — Pesanan dapat diambil langsung di Al-Fazza Bakery.',
+                'all_cookies' => $allCookies,
+                'non_cookie_names' => array_values(array_unique($nonCookieNames)),
+                'shipping_method' => 'ambil_toko',
+                'distance_km' => 0.0,
+                'shipping_cost' => 0,
+                'expedition_service' => null,
+                'subtotal' => $subtotal,
+                'grand_total' => $subtotal,
+                'max_radius_km' => self::MAX_LOCAL_RADIUS_KM,
+                'expedition_rates' => self::EXPEDITION_RATES,
+            ];
+        }
+
+        if ($shippingMethod === 'ekspedisi') {
+            if (!$allCookies) {
+                return [
+                    'allowed' => false,
+                    'message' => 'Pengiriman Ekspedisi Luar Kota hanya tersedia untuk produk kategori Cookies (tahan lama). Keranjang Anda berisi produk segar (' . implode(', ', array_slice(array_unique($nonCookieNames), 0, 3)) . ') yang hanya melayani Kurir Al-Fazza (≤ 15 km) atau Ambil di Toko.',
+                    'all_cookies' => false,
+                    'non_cookie_names' => array_values(array_unique($nonCookieNames)),
+                    'shipping_method' => 'ekspedisi',
+                    'distance_km' => $distanceKm,
+                    'shipping_cost' => 0,
+                    'expedition_service' => null,
+                    'subtotal' => $subtotal,
+                    'grand_total' => $subtotal,
+                    'max_radius_km' => self::MAX_LOCAL_RADIUS_KM,
+                    'expedition_rates' => self::EXPEDITION_RATES,
+                ];
+            }
+
+            $service = array_key_exists((string) $expeditionService, self::EXPEDITION_RATES)
+                ? (string) $expeditionService
+                : 'JNE Reguler';
+            $cost = self::EXPEDITION_RATES[$service];
+
+            return [
+                'allowed' => true,
+                'message' => "Pengiriman luar kota tersedia via {$service} (khusus Cookies tahan lama).",
+                'all_cookies' => true,
+                'non_cookie_names' => [],
+                'shipping_method' => 'ekspedisi',
+                'distance_km' => $distanceKm,
+                'shipping_cost' => $cost,
+                'expedition_service' => $service,
+                'subtotal' => $subtotal,
+                'grand_total' => $subtotal + $cost,
+                'max_radius_km' => self::MAX_LOCAL_RADIUS_KM,
+                'expedition_rates' => self::EXPEDITION_RATES,
+            ];
+        }
+
+        // Default: kurir_toko
+        if ($distanceKm !== null && $distanceKm > self::MAX_LOCAL_RADIUS_KM) {
+            $reason = $allCookies
+                ? "Jarak Anda ({$distanceKm} km) melebihi radius Kurir Al-Fazza (maks. " . self::MAX_LOCAL_RADIUS_KM . " km). Karena pesanan Anda hanya berisi Cookies, silakan pilih Ekspedisi Luar Kota atau Ambil di Toko."
+                : "Jarak Anda ({$distanceKm} km) melebihi radius Kurir Al-Fazza (maks. " . self::MAX_LOCAL_RADIUS_KM . " km). Demi menjaga kesegaran roti/kue basah, pengiriman luar kota tidak tersedia — silakan pilih Ambil di Toko (Gratis Ongkir).";
+
+            return [
+                'allowed' => false,
+                'message' => $reason,
+                'all_cookies' => $allCookies,
+                'non_cookie_names' => array_values(array_unique($nonCookieNames)),
+                'shipping_method' => 'kurir_toko',
+                'distance_km' => $distanceKm,
+                'shipping_cost' => 0,
+                'expedition_service' => null,
+                'subtotal' => $subtotal,
+                'grand_total' => $subtotal,
+                'max_radius_km' => self::MAX_LOCAL_RADIUS_KM,
+                'expedition_rates' => self::EXPEDITION_RATES,
+            ];
+        }
+
+        $cost = $distanceKm !== null ? $this->calculateLocalShippingCost($distanceKm) : 0;
+
+        return [
+            'allowed' => true,
+            'message' => $distanceKm === null
+                ? 'Tandai titik di peta agar ongkir & jarak kurir terhitung otomatis.'
+                : ($cost === 0 ? "Gratis Ongkir (jarak {$distanceKm} km ≤ 2 km)!" : "Ongkir Kurir Al-Fazza untuk jarak {$distanceKm} km."),
+            'all_cookies' => $allCookies,
+            'non_cookie_names' => array_values(array_unique($nonCookieNames)),
+            'shipping_method' => 'kurir_toko',
+            'distance_km' => $distanceKm,
+            'shipping_cost' => $cost,
+            'expedition_service' => null,
+            'subtotal' => $subtotal,
+            'grand_total' => $subtotal + $cost,
+            'max_radius_km' => self::MAX_LOCAL_RADIUS_KM,
+            'expedition_rates' => self::EXPEDITION_RATES,
+        ];
+    }
+
     public function processCheckout($items, $customerData, $orderType, $paymentMethod, $amountPaid = 0, $changeAmount = 0, $paymentStatus = 'pending')
     {
         DB::beginTransaction();
@@ -69,11 +242,46 @@ class CheckoutService
 
             $token = \Illuminate\Support\Str::random(32);
 
-            // Deteksi otomatis pengiriman Same-Day jika tanggal kirim == hari ini
-            $deliveryDate = $customerData['delivery_date'] ?? null;
-            $isSameDay = ($orderType === 'online' && !empty($deliveryDate) && $deliveryDate === Carbon::today()->format('Y-m-d'));
+            // Evaluasi ongkir & validasi aturan pengiriman hybrid untuk pesanan online
+            $shippingMethod = $customerData['shipping_method'] ?? ($orderType === 'kasir' ? 'ambil_toko' : 'kurir_toko');
+            $shippingCost = 0;
+            $shippingDistanceKm = null;
+            $expeditionService = null;
 
-            $transactionData = array_merge([
+            if ($orderType === 'online') {
+                $quote = $this->evaluateShippingQuote(
+                    $items,
+                    $shippingMethod,
+                    isset($customerData['destination_lat']) ? (float) $customerData['destination_lat'] : null,
+                    isset($customerData['destination_lng']) ? (float) $customerData['destination_lng'] : null,
+                    $customerData['expedition_service'] ?? null,
+                    isset($customerData['shipping_distance_km']) ? (float) $customerData['shipping_distance_km'] : null
+                );
+
+                if (!$quote['allowed']) {
+                    throw new Exception($quote['message']);
+                }
+
+                $shippingCost = (int) $quote['shipping_cost'];
+                $shippingDistanceKm = $quote['distance_km'];
+                $expeditionService = $quote['expedition_service'];
+                $serverGrandTotal += $shippingCost;
+            }
+
+            // Deteksi otomatis pengiriman Same-Day jika Kurir Toko & tanggal kirim == hari ini
+            $deliveryDate = $customerData['delivery_date'] ?? null;
+            $isSameDay = ($orderType === 'online' && $shippingMethod === 'kurir_toko' && !empty($deliveryDate) && $deliveryDate === Carbon::today()->format('Y-m-d'));
+
+            $estimatedArrival = null;
+            if ($shippingMethod === 'ambil_toko') {
+                $estimatedArrival = 'Siap diambil di Toko Al-Fazza Bakery';
+            } elseif ($shippingMethod === 'ekspedisi') {
+                $estimatedArrival = 'Ekspedisi ' . ($expeditionService ?? 'Reguler') . ' (Estimasi 1-3 hari)';
+            } elseif ($isSameDay) {
+                $estimatedArrival = 'Same-Day (Estimasi 30-60 menit setelah diproses)';
+            }
+
+            $transactionData = array_merge($customerData, [
                 'invoice_number' => $invoice,
                 'total_amount' => $serverGrandTotal,
                 'payment_status' => $paymentStatus,
@@ -82,10 +290,20 @@ class CheckoutService
                 'payment_method' => $paymentMethod,
                 'amount_paid' => $amountPaid,
                 'change_amount' => $changeAmount,
+                'shipping_method' => $shippingMethod,
+                'shipping_cost' => $shippingCost,
+                'shipping_distance_km' => $shippingDistanceKm,
+                'expedition_service' => $expeditionService,
                 'is_sameday' => $isSameDay,
-                'estimated_arrival' => $isSameDay ? 'Same-Day (Estimasi 30-60 menit setelah diproses)' : null,
+                'estimated_arrival' => $estimatedArrival,
                 'token' => $token,
-            ], $customerData);
+            ]);
+
+            if ($shippingMethod === 'ambil_toko' && $orderType === 'online') {
+                $transactionData['delivery_address'] = 'Ambil di Toko (Al-Fazza Bakery)';
+                $transactionData['destination_lat'] = null;
+                $transactionData['destination_lng'] = null;
+            }
 
             $transaction = Transaction::create($transactionData);
 

@@ -122,11 +122,89 @@
         {{ $transaction->courier_lng ?? $storeCoords['lng'] }}
     ];
 
-    let adminMap, courierMarker, destMarker, polyLine;
+    let adminMap, courierMarker, destMarker, baseRoadLine, remainingRoadLine;
+    let roadRoutePoints = [];
+    let roadTotalDistanceM = 0;
+    let roadTotalDurationS = 0;
     let simTimer = null;
     let gpsWatchId = null;
 
-    document.addEventListener('DOMContentLoaded', () => {
+    async function fetchRoadRoute(fromLatLng, toLatLng) {
+        try {
+            const url = `https://router.project-osrm.org/route/v1/driving/${fromLatLng[1]},${fromLatLng[0]};${toLatLng[1]},${toLatLng[0]}?overview=full&geometries=geojson`;
+            const res = await fetch(url);
+            if (!res.ok) throw new Error('OSRM failed');
+            const data = await res.json();
+            if (data.code === 'Ok' && data.routes && data.routes.length > 0) {
+                const route = data.routes[0];
+                return {
+                    points: route.geometry.coordinates.map(c => [c[1], c[0]]),
+                    distance: route.distance,
+                    duration: route.duration,
+                };
+            }
+        } catch (err) {
+            console.warn('OSRM routing fallback to straight line:', err);
+        }
+        return {
+            points: [fromLatLng, toLatLng],
+            distance: 0,
+            duration: 0,
+        };
+    }
+
+    async function refreshRoadPath() {
+        const statusEl = document.getElementById('gps-status-text');
+        if (statusEl) statusEl.textContent = 'Memuat rute jalan raya...';
+
+        const result = await fetchRoadRoute(STORE, destPos);
+        roadRoutePoints = result.points;
+        roadTotalDistanceM = result.distance;
+        roadTotalDurationS = result.duration;
+
+        if (baseRoadLine) {
+            baseRoadLine.setLatLngs(roadRoutePoints);
+        } else {
+            baseRoadLine = L.polyline(roadRoutePoints, {
+                color: '#1a365d',
+                weight: 5,
+                opacity: 0.75
+            }).addTo(adminMap);
+        }
+
+        if (roadRoutePoints.length > 1) {
+            adminMap.fitBounds(L.latLngBounds(roadRoutePoints), { padding: [50, 50] });
+        }
+
+        if (statusEl) {
+            const km = roadTotalDistanceM > 0 ? (roadTotalDistanceM / 1000).toFixed(2) + ' km' : 'Rute siap';
+            statusEl.textContent = `Rute jalan raya dimuat (${km} • ${roadRoutePoints.length} titik jalan)`;
+        }
+    }
+
+    function sampleRoutePoints(points, targetCount = 16) {
+        if (!points || points.length <= 2) {
+            // Interpolasi fallback jika hanya 2 titik
+            const [s, e] = points.length === 2 ? points : [STORE, destPos];
+            const out = [];
+            for (let i = 0; i <= targetCount; i++) {
+                const t = i / targetCount;
+                out.push([s[0] + (e[0] - s[0]) * t, s[1] + (e[1] - s[1]) * t]);
+            }
+            return out;
+        }
+        if (points.length <= targetCount) {
+            return points;
+        }
+        const sampled = [];
+        for (let i = 0; i < targetCount; i++) {
+            const idx = Math.round((i / (targetCount - 1)) * (points.length - 1));
+            sampled.push(points[idx]);
+        }
+        return sampled;
+    }
+
+    document.addEventListener('DOMContentLoaded', async () => {
         adminMap = L.map('courier-admin-map').setView(courierPos, 15);
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
@@ -149,10 +227,10 @@
         L.marker(STORE, { icon: storeIcon }).addTo(adminMap).bindPopup('<strong>Al-Fazza Bakery (Titik Awal)</strong>');
 
         destMarker = L.marker(destPos, { icon: destIcon, draggable: true }).addTo(adminMap).bindPopup('<strong>Tujuan Pelanggan</strong> (Geser untuk ubah)');
-        destMarker.on('dragend', () => {
+        destMarker.on('dragend', async () => {
             const p = destMarker.getLatLng();
             destPos = [p.lat, p.lng];
-            redrawLine();
+            await refreshRoadPath();
             pushLocationUpdate(false);
         });
 
@@ -162,30 +240,29 @@
             setCourierCoords(p.lat, p.lng, true);
         });
 
-        polyLine = L.polyline([STORE, courierPos, destPos], { color: '#a67c52', weight: 4, dashArray: '6, 8' }).addTo(adminMap);
-        adminMap.fitBounds(L.latLngBounds([STORE, destPos, courierPos]), { padding: [50, 50] });
+        remainingRoadLine = L.polyline([], { color: '#ef6c00', weight: 5, opacity: 0.9 }).addTo(adminMap);
+
+        await refreshRoadPath();
 
         adminMap.on('click', (e) => {
             setCourierCoords(e.latlng.lat, e.latlng.lng, true);
         });
     });
 
-    function setCourierCoords(lat, lng, shouldPush = false) {
+    function setCourierCoords(lat, lng, shouldPush = false, passedPoints = null) {
         courierPos = [lat, lng];
         courierMarker.setLatLng(courierPos);
         document.getElementById('ctrl-lat').value = lat.toFixed(7);
         document.getElementById('ctrl-lng').value = lng.toFixed(7);
-        redrawLine();
+        if (passedPoints && remainingRoadLine) {
+            remainingRoadLine.setLatLngs(passedPoints);
+        }
         if (shouldPush) pushLocationUpdate(false);
-    }
-
-    function redrawLine() {
-        if (polyLine) polyLine.setLatLngs([STORE, courierPos, destPos]);
     }
 
     async function pushLocationUpdate(showAlert = false) {
         const statusEl = document.getElementById('gps-status-text');
-        statusEl.textContent = 'Mengirim lokasi...';
+        if (statusEl) statusEl.textContent = 'Mengirim lokasi...';
 
         const payload = {
             courier_lat: parseFloat(document.getElementById('ctrl-lat').value),
@@ -211,21 +288,21 @@
             });
             const data = await res.json();
             if (res.ok && data.success) {
-                statusEl.textContent = 'Terkirim pada ' + data.updated_at;
+                if (statusEl) statusEl.textContent = 'Terkirim pada ' + data.updated_at;
                 document.getElementById('ctrl-note').value = '';
                 if (showAlert) {
                     Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'Lokasi & status berhasil diperbarui!', showConfirmButton: false, timer: 2000 });
                 }
             } else {
-                statusEl.textContent = 'Gagal menyimpan!';
+                if (statusEl) statusEl.textContent = 'Gagal menyimpan!';
             }
         } catch (err) {
             console.error(err);
-            statusEl.textContent = 'Error koneksi';
+            if (statusEl) statusEl.textContent = 'Error koneksi';
         }
     }
 
-    function toggleSimulation() {
+    async function toggleSimulation() {
         const btn = document.getElementById('btn-simulate');
         if (simTimer) {
             clearInterval(simTimer);
@@ -236,12 +313,16 @@
             return;
         }
 
-        // Pastikan status 'dikirim' saat simulasi mulai
-        document.getElementById('ctrl-status').value = 'dikirim';
-        setCourierCoords(STORE[0], STORE[1], false);
+        if (roadRoutePoints.length < 2) {
+            await refreshRoadPath();
+        }
 
-        const totalSteps = 12;
+        const simSteps = sampleRoutePoints(roadRoutePoints, 18);
+        const totalSteps = simSteps.length - 1;
         let step = 0;
+
+        document.getElementById('ctrl-status').value = 'dikirim';
+        setCourierCoords(simSteps[0][0], simSteps[0][1], false, [simSteps[0]]);
 
         btn.innerHTML = '<i class="fa-solid fa-stop"></i> Hentikan Simulasi';
         btn.classList.remove('bg-warning');
@@ -251,28 +332,29 @@
 
         simTimer = setInterval(() => {
             step++;
-            const t = Math.min(1, step / totalSteps);
-            // Tambahkan sedikit kurva agar terlihat seperti jalan nyata
-            const curveOffset = Math.sin(t * Math.PI) * 0.0012;
-            const lat = STORE[0] + (destPos[0] - STORE[0]) * t + curveOffset;
-            const lng = STORE[1] + (destPos[1] - STORE[1]) * t - curveOffset * 0.5;
+            const currentPoint = simSteps[Math.min(step, totalSteps)];
+            const travelled = simSteps.slice(0, Math.min(step, totalSteps) + 1);
 
             if (step >= totalSteps) {
                 document.getElementById('ctrl-status').value = 'selesai';
                 document.getElementById('ctrl-eta').value = 'Telah tiba di tujuan';
-                setCourierCoords(destPos[0], destPos[1], true);
+                setCourierCoords(destPos[0], destPos[1], true, roadRoutePoints);
                 clearInterval(simTimer);
                 simTimer = null;
                 btn.innerHTML = '<i class="fa-solid fa-play"></i> Simulasi Kurir (Demo)';
                 btn.classList.remove('bg-danger');
                 btn.classList.add('bg-warning');
-                Swal.fire({ icon: 'success', title: 'Simulasi Selesai!', text: 'Kurir telah tiba di lokasi pelanggan dan status berubah menjadi SELESAI.' });
+                Swal.fire({ icon: 'success', title: 'Simulasi Selesai!', text: 'Kurir menyusuri jalanan hingga tiba di lokasi pelanggan dan status berubah menjadi SELESAI.' });
             } else {
-                const remainMin = Math.max(1, Math.round((totalSteps - step) * 1.5));
-                document.getElementById('ctrl-eta').value = `Same-Day (Estimasi tiba ~${remainMin} menit)`;
-                setCourierCoords(lat, lng, true);
+                const ratioRemain = (totalSteps - step) / totalSteps;
+                const estMins = roadTotalDurationS > 0
+                    ? Math.max(1, Math.ceil((roadTotalDurationS * ratioRemain) / 60))
+                    : Math.max(1, Math.round((totalSteps - step) * 1.2));
+                document.getElementById('ctrl-eta').value = `Same-Day (Estimasi tiba ~${estMins} menit)`;
+                setCourierCoords(currentPoint[0], currentPoint[1], true, travelled);
+                adminMap.panTo(currentPoint, { animate: true });
             }
-        }, 2500);
+        }, 2000);
     }
 
     function toggleRealGps() {

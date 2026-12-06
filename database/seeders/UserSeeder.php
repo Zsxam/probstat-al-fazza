@@ -15,19 +15,38 @@ class UserSeeder extends Seeder
     public function run(): void
     {
         // 1. Akun Admin Utama
-        User::create([
-            'name' => 'Admin Al-Fazza',
-            'email' => 'adminalfazza@gmail.com',
-            'password' => Hash::make('password123'),
-            'role' => 'admin',
-        ]);
+        User::firstOrCreate(
+            ['email' => 'adminalfazza@gmail.com'],
+            [
+                'name' => 'Admin Al-Fazza',
+                'password' => Hash::make('password123'),
+                'role' => 'admin',
+                'is_active' => true,
+            ]
+        );
 
         // 2. Akun Kasir Toko
-        User::create([
-            'name' => 'Kasir Al-Fazza',
-            'email' => 'kasiralfazza@gmail.com',
-            'password' => Hash::make('password123'),
-            'role' => 'kasir',
-        ]);
+        User::firstOrCreate(
+            ['email' => 'kasiralfazza@gmail.com'],
+            [
+                'name' => 'Kasir Al-Fazza',
+                'password' => Hash::make('password123'),
+                'role' => 'kasir',
+                'phone' => '081221315946',
+                'is_active' => true,
+            ]
+        );
+
+        // 3. Akun Kurir Internal Toko
+        User::firstOrCreate(
+            ['email' => 'kuriralfazza@gmail.com'],
+            [
+                'name' => 'Kang Budi (Kurir)',
+                'password' => Hash::make('password123'),
+                'role' => 'kurir',
+                'phone' => '081221315946',
+                'is_active' => true,
+            ]
+        );
     }
 }

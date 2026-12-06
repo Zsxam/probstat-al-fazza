@@ -99,9 +99,14 @@ class TrackingController extends Controller
     private function formatTrackingPayload(Transaction $tx): array
     {
         $isQrOrder = $tx->order_type === 'qr';
+        $shippingMethod = $tx->shipping_method ?? 'kurir_toko';
+        $isExpeditionOrder = ($shippingMethod === 'ekspedisi');
+        $isPickupOrder = ($shippingMethod === 'ambil_toko')
+            || (in_array($tx->order_type, ['online', 'custom-order'], true) && stripos((string) $tx->delivery_address, 'Ambil di Toko') !== false);
+
         $isDeliveryOrder = in_array($tx->order_type, ['online', 'custom-order'], true)
-            && !empty(trim((string) $tx->delivery_address))
-            && stripos((string) $tx->delivery_address, 'Ambil di Toko') === false;
+            && !$isExpeditionOrder
+            && !$isPickupOrder;
 
         $destLat = $tx->destination_lat ?? ($isDeliveryOrder ? self::DEFAULT_DEST_LAT : null);
         $destLng = $tx->destination_lng ?? ($isDeliveryOrder ? self::DEFAULT_DEST_LNG : null);
@@ -161,9 +166,16 @@ class TrackingController extends Controller
             'payment_status' => $tx->payment_status,
             'payment_method' => $tx->payment_method,
             'order_status' => $tx->order_status,
+            'shipping_method' => $shippingMethod,
+            'shipping_cost' => (int) ($tx->shipping_cost ?? 0),
+            'shipping_distance_km' => $tx->shipping_distance_km,
+            'expedition_service' => $tx->expedition_service,
+            'tracking_number' => $tx->tracking_number,
             'is_sameday' => (bool) $tx->is_sameday,
             'is_qr_order' => $isQrOrder,
             'is_delivery_order' => $isDeliveryOrder,
+            'is_expedition_order' => $isExpeditionOrder,
+            'is_pickup_order' => $isPickupOrder,
             'delivery_date' => $tx->delivery_date ? Carbon::parse($tx->delivery_date)->translatedFormat('d F Y') : null,
             'delivery_address' => $tx->delivery_address,
             'estimated_arrival' => $tx->estimated_arrival,

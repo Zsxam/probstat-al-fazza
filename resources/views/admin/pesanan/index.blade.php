@@ -85,10 +85,47 @@
                     </td>
                     
                     <!-- Kolom 2: Info Pengiriman -->
-                    <td class="align-top min-w-[200px] whitespace-normal break-words py-3 px-4 border-b border-border-light align-middle">
+                    <td class="align-top min-w-[220px] whitespace-normal break-words py-3 px-4 border-b border-border-light align-middle">
                         <strong>{{ $p->customer_name }}</strong><br>
                         <i class="fa-solid fa-phone"></i> {{ $p->customer_phone ?? '-' }}<br>
-                        <hr class="my-1 border-t border-border-light">
+                        @if(in_array($p->order_type, ['online', 'custom-order']))
+                            @php $shipMethod = $p->shipping_method ?? 'kurir_toko'; @endphp
+                            <div class="mt-1.5 flex flex-wrap gap-1 items-center">
+                                @if($shipMethod === 'ekspedisi')
+                                    <span class="inline-flex items-center gap-1 bg-blue-100 text-blue-800 px-2 py-0.5 rounded text-[11px] font-bold">
+                                        <i class="fa-solid fa-box-open"></i> Ekspedisi: {{ $p->expedition_service ?? 'Reguler' }}
+                                    </span>
+                                @elseif($shipMethod === 'ambil_toko')
+                                    <span class="inline-flex items-center gap-1 bg-green-100 text-green-800 px-2 py-0.5 rounded text-[11px] font-bold">
+                                        <i class="fa-solid fa-store"></i> Ambil di Toko
+                                    </span>
+                                @else
+                                    <span class="inline-flex items-center gap-1 bg-amber-100 text-amber-800 px-2 py-0.5 rounded text-[11px] font-bold">
+                                        <i class="fa-solid fa-motorcycle"></i> Kurir Al-Fazza{{ $p->shipping_distance_km ? ' (~' . number_format($p->shipping_distance_km, 1) . ' km)' : '' }}
+                                    </span>
+                                @endif
+                                @if(($p->shipping_cost ?? 0) > 0)
+                                    <span class="inline-block bg-gray-100 text-text-dark px-2 py-0.5 rounded text-[11px] font-semibold">
+                                        Ongkir: Rp {{ number_format($p->shipping_cost, 0, ',', '.') }}
+                                    </span>
+                                @else
+                                    <span class="inline-block bg-green-50 text-green-700 px-2 py-0.5 rounded text-[11px] font-semibold">
+                                        Ongkir: Gratis
+                                    </span>
+                                @endif
+                            </div>
+                            @if($shipMethod === 'kurir_toko' && ($p->courier || $p->courier_name))
+                                <div class="mt-1 text-xs text-primary-brown font-semibold">
+                                    <i class="fa-solid fa-helmet-safety"></i> Kurir: {{ $p->courier->name ?? $p->courier_name }}
+                                </div>
+                            @endif
+                            @if($shipMethod === 'ekspedisi' && $p->tracking_number)
+                                <div class="mt-1 text-xs text-blue-800 bg-blue-50 border border-blue-200 px-2 py-1 rounded font-bold">
+                                    <i class="fa-solid fa-barcode"></i> Resi: {{ $p->tracking_number }}
+                                </div>
+                            @endif
+                        @endif
+                        <hr class="my-1.5 border-t border-border-light">
                         <span class="text-xs text-text-medium">{{ $p->delivery_address ?? 'Beli di Tempat (Kasir)' }}</span>
                         @if($p->notes && $p->notes != '-')
                             <div class="mt-1 text-xs text-orange-600 bg-orange-50 p-1 rounded">
@@ -139,22 +176,69 @@
                         @endif
                     </td>
 
-                    <!-- Kolom 5: Form Ubah Status -->
-                    <td class="align-top py-3 px-4 border-b border-border-light align-middle">
+                    <!-- Kolom 5: Form Ubah Status & Penugasan Pengiriman -->
+                    <td class="align-top min-w-[200px] py-3 px-4 border-b border-border-light align-middle">
                         <form action="{{ route('admin.pesanan.updateStatus', $p->id) }}" method="POST">
                             @csrf
                             @method('PUT')
-                            <select name="order_status" onchange="confirmStatusChange(this)" class="p-1.5 rounded w-full border border-border-medium">
+                            <select name="order_status" onchange="confirmStatusChange(this)" class="p-1.5 rounded w-full border border-border-medium text-xs lg:text-sm">
                                 <option value="baru" {{ $p->order_status == 'baru' ? 'selected' : '' }}>Baru</option>
                                 <option value="diproses" {{ $p->order_status == 'diproses' ? 'selected' : '' }}>Diproses</option>
                                 <option value="dikirim" {{ $p->order_status == 'dikirim' ? 'selected' : '' }}>Dikirim</option>
                                 <option value="selesai" {{ $p->order_status == 'selesai' ? 'selected' : '' }}>Selesai</option>
                             </select>
                         </form>
+
                         @if(in_array($p->order_type, ['online', 'custom-order']))
-                            <a href="{{ route('admin.pesanan.courier', $p->id) }}" class="mt-2 w-full bg-btn-navy hover:bg-btn-navy-hover text-white py-1.5 px-2.5 rounded text-xs font-bold inline-flex items-center justify-center gap-1.5 transition">
-                                <i class="fa-solid fa-map-location-dot"></i> Panel Kurir GPS
-                            </a>
+                            @php $shipMethodAction = $p->shipping_method ?? 'kurir_toko'; @endphp
+
+                            @if($shipMethodAction === 'ekspedisi')
+                                <!-- Form Input Nomor Resi Ekspedisi -->
+                                <form action="{{ route('admin.pesanan.updateResi', $p->id) }}" method="POST" class="mt-2 p-2 bg-blue-50 border border-blue-200 rounded-lg space-y-1.5">
+                                    @csrf
+                                    @method('PUT')
+                                    <div class="text-[11px] font-bold text-blue-900"><i class="fa-solid fa-box-open"></i> Input Resi Ekspedisi</div>
+                                    <select name="expedition_service" class="w-full p-1 text-xs border border-blue-300 rounded bg-white">
+                                        @foreach(['JNE Reguler', 'J&T Express', 'Paxel Next-Day'] as $svc)
+                                            <option value="{{ $svc }}" {{ ($p->expedition_service ?? 'JNE Reguler') === $svc ? 'selected' : '' }}>{{ $svc }}</option>
+                                        @endforeach
+                                    </select>
+                                    <input type="text" name="tracking_number" value="{{ $p->tracking_number }}" required placeholder="No. Resi (mis: JNE123...)" class="w-full p-1 text-xs border border-blue-300 rounded bg-white uppercase">
+                                    <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-1 px-2 rounded text-xs font-bold border-none cursor-pointer transition">
+                                        <i class="fa-solid fa-floppy-disk"></i> {{ $p->tracking_number ? 'Perbarui Resi' : 'Simpan Resi & Kirim' }}
+                                    </button>
+                                </form>
+                            @elseif($shipMethodAction === 'ambil_toko')
+                                <div class="mt-2 text-xs text-green-800 bg-green-50 border border-green-200 rounded-lg p-2 text-center font-semibold">
+                                    <i class="fa-solid fa-store"></i> Ambil Langsung di Toko
+                                </div>
+                            @else
+                                <!-- Form Tugaskan Kurir Internal -->
+                                @if(isset($activeCouriers) && $activeCouriers->count() > 0)
+                                    <form action="{{ route('admin.pesanan.assignCourier', $p->id) }}" method="POST" class="mt-2 p-2 bg-amber-50 border border-amber-200 rounded-lg space-y-1.5">
+                                        @csrf
+                                        @method('PUT')
+                                        <div class="text-[11px] font-bold text-dark-brown"><i class="fa-solid fa-motorcycle"></i> Tugaskan Kurir</div>
+                                        <select name="courier_id" required class="w-full p-1 text-xs border border-border-medium rounded bg-white">
+                                            <option value="">-- Pilih Kurir --</option>
+                                            @foreach($activeCouriers as $kurir)
+                                                <option value="{{ $kurir->id }}" {{ $p->courier_id == $kurir->id ? 'selected' : '' }}>{{ $kurir->name }}</option>
+                                            @endforeach
+                                        </select>
+                                        <button type="submit" class="w-full bg-primary-brown hover:bg-dark-brown text-white py-1 px-2 rounded text-xs font-bold border-none cursor-pointer transition">
+                                            <i class="fa-solid fa-user-check"></i> {{ $p->courier_id ? 'Ganti Kurir' : 'Tugaskan Kurir' }}
+                                        </button>
+                                    </form>
+                                @else
+                                    <a href="{{ route('admin.kurir.create') }}" class="mt-2 block text-center text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded p-1.5 font-semibold no-underline hover:bg-amber-100">
+                                        <i class="fa-solid fa-user-plus"></i> Tambah Kurir Dahulu
+                                    </a>
+                                @endif
+
+                                <a href="{{ route('admin.pesanan.courier', $p->id) }}" class="mt-2 w-full bg-btn-navy hover:bg-btn-navy-hover text-white py-1.5 px-2.5 rounded text-xs font-bold inline-flex items-center justify-center gap-1.5 transition no-underline">
+                                    <i class="fa-solid fa-map-location-dot"></i> Panel Kurir GPS
+                                </a>
+                            @endif
                         @endif
                     </td>
                 </tr>

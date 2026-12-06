@@ -14,6 +14,8 @@ use App\Http\Controllers\Admin\ProductController as AdminProductController;
 use App\Http\Controllers\Admin\InventoryController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\OrderController;
+use App\Http\Controllers\Admin\CourierController as AdminCourierController;
+use App\Http\Controllers\Kurir\DashboardController as KurirDashboardController;
 use App\Http\Controllers\Kasir\DashboardController as KasirDashboardController;
 use App\Http\Controllers\Kasir\QrOrderController;
 use App\Http\Controllers\Kasir\MenuController as KasirMenuController;
@@ -65,11 +67,30 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
     Route::get('/admin/laporan/pdf', [ReportController::class, 'laporanPdf'])->name('admin.laporan.pdf');
     Route::get('/admin/laporan/excel', [ReportController::class, 'laporanExcel'])->name('admin.laporan.excel');
 
-    // Pesanan & Panel Kurir Live Tracking
+    // Kelola Kurir Internal
+    Route::get('/admin/kurir', [AdminCourierController::class, 'index'])->name('admin.kurir.index');
+    Route::get('/admin/kurir/tambah', [AdminCourierController::class, 'create'])->name('admin.kurir.create');
+    Route::post('/admin/kurir', [AdminCourierController::class, 'store'])->name('admin.kurir.store');
+    Route::get('/admin/kurir/{id}/edit', [AdminCourierController::class, 'edit'])->name('admin.kurir.edit');
+    Route::put('/admin/kurir/{id}', [AdminCourierController::class, 'update'])->name('admin.kurir.update');
+    Route::patch('/admin/kurir/{id}/toggle', [AdminCourierController::class, 'toggleActive'])->name('admin.kurir.toggle');
+    Route::delete('/admin/kurir/{id}', [AdminCourierController::class, 'destroy'])->name('admin.kurir.destroy');
+
+    // Pesanan & Panel Kurir Live Tracking + Assign Kurir & Resi Ekspedisi
     Route::get('/admin/pesanan', [OrderController::class, 'pesananIndex'])->name('admin.pesanan.index');
     Route::put('/admin/pesanan/{id}/status', [OrderController::class, 'pesananUpdateStatus'])->name('admin.pesanan.updateStatus');
+    Route::put('/admin/pesanan/{id}/assign-courier', [OrderController::class, 'assignCourier'])->name('admin.pesanan.assignCourier');
+    Route::put('/admin/pesanan/{id}/resi', [OrderController::class, 'updateResi'])->name('admin.pesanan.updateResi');
     Route::get('/admin/pesanan/{id}/kurir', [OrderController::class, 'courierPanel'])->name('admin.pesanan.courier');
     Route::post('/admin/pesanan/{id}/kurir/lokasi', [OrderController::class, 'updateCourierLocation'])->name('admin.pesanan.courier.location');
+});
+
+// RUTE KHUSUS KURIR (wajib login + role kurir)
+Route::middleware(['auth', 'role:kurir'])->prefix('kurir')->name('kurir.')->group(function () {
+    Route::redirect('/', '/kurir/dashboard')->name('home');
+    Route::get('/dashboard', [KurirDashboardController::class, 'index'])->name('dashboard');
+    Route::get('/antar/{id}', [KurirDashboardController::class, 'showDelivery'])->name('delivery.show');
+    Route::post('/antar/{id}/lokasi', [KurirDashboardController::class, 'updateLocation'])->name('delivery.location');
 });
 
 // RUTE KHUSUS KASIR (wajib login + role kasir)
@@ -134,6 +155,7 @@ Route::view('/about', 'about');
 Route::view('/checkout', 'checkout');
 Route::view('/custom-order', 'custom-order');
 
+Route::post('/api/checkout/shipping-quote', [TransactionController::class, 'shippingQuote'])->name('api.checkout.shipping-quote');
 Route::post('/checkout/process', [TransactionController::class, 'processCheckout'])->name('checkout.process')->middleware('throttle:5,1');
 Route::get('/checkout/invoice/{invoice}', [TransactionController::class, 'checkoutInvoice'])->name('checkout.invoice');
 

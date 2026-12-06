@@ -31,6 +31,25 @@
             </div>
 
             @if($transaksi->order_type != 'kasir')
+            @php $invShipMethod = $transaksi->shipping_method ?? 'kurir_toko'; @endphp
+            <div class="flex justify-between border-b border-dashed border-border-medium pb-2 mb-2">
+                <span class="text-text-light">Metode Pengiriman</span>
+                <span class="text-text-dark font-semibold text-right">
+                    @if($invShipMethod === 'ekspedisi')
+                        Ekspedisi ({{ $transaksi->expedition_service ?? 'Reguler' }})
+                    @elseif($invShipMethod === 'ambil_toko')
+                        Ambil di Toko (Pick-Up)
+                    @else
+                        Kurir Al-Fazza{{ $transaksi->shipping_distance_km ? ' (~' . number_format($transaksi->shipping_distance_km, 1) . ' km)' : '' }}
+                    @endif
+                </span>
+            </div>
+            @if($transaksi->tracking_number)
+            <div class="flex justify-between border-b border-dashed border-border-medium pb-2 mb-2">
+                <span class="text-text-light">Nomor Resi</span>
+                <strong class="text-blue-700 font-mono">{{ $transaksi->tracking_number }}</strong>
+            </div>
+            @endif
             <div class="flex justify-between border-b border-dashed border-border-medium pb-2 mb-2">
                 <span class="text-text-light">Alamat Pengiriman</span>
                 <span class="text-text-dark text-right max-w-[60%] text-sm">{{ $transaksi->delivery_address ?? 'Ambil di Toko' }}</span>
@@ -82,6 +101,15 @@
                     @endforeach
                 @endif
             </div>
+
+            @if(in_array($transaksi->order_type, ['online', 'custom-order']))
+            <div class="flex justify-between border-b border-dashed border-border-medium pb-2 mb-2 text-sm">
+                <span class="text-text-light">Ongkos Kirim</span>
+                <span class="font-bold {{ ($transaksi->shipping_cost ?? 0) > 0 ? 'text-text-dark' : 'text-success' }}">
+                    {{ ($transaksi->shipping_cost ?? 0) > 0 ? 'Rp ' . number_format($transaksi->shipping_cost, 0, ',', '.') : 'Gratis (Rp 0)' }}
+                </span>
+            </div>
+            @endif
 
             <div class="flex justify-between mt-4 text-lg">
                 <strong>Total Bayar</strong>

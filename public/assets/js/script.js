@@ -303,8 +303,16 @@ function renderCheckoutSummary() {
                 </div>`;
     }).join('');
 
+    const shippingCost = (window.checkoutShippingState && typeof window.checkoutShippingState.shipping_cost === 'number')
+        ? window.checkoutShippingState.shipping_cost
+        : 0;
+
     document.getElementById('checkout-subtotal').textContent = `Rp ${grandTotal.toLocaleString('id-ID')}`;
-    document.getElementById('checkout-grandtotal').textContent = `Rp ${grandTotal.toLocaleString('id-ID')}`;
+    const shippingCostEl = document.getElementById('checkout-shipping-cost');
+    if (shippingCostEl) {
+        shippingCostEl.textContent = shippingCost > 0 ? `Rp ${shippingCost.toLocaleString('id-ID')}` : 'Gratis (Rp 0)';
+    }
+    document.getElementById('checkout-grandtotal').textContent = `Rp ${(grandTotal + shippingCost).toLocaleString('id-ID')}`;
 }
 
 
@@ -916,21 +924,41 @@ function payNow() {
         return; 
     }
 
-    if (!alamat || alamat.trim() === "") {
-        Swal.fire({ icon: 'warning', text: 'Mohon isi Alamat Pengiriman!' });
-        document.getElementById('alamat').focus();
+    const shippingState = window.checkoutShippingState || {
+        shipping_method: 'kurir_toko',
+        allowed: true,
+        shipping_cost: 0,
+        shipping_distance_km: null,
+        expedition_service: null
+    };
+    const shippingMethod = document.getElementById('shipping_method')?.value || shippingState.shipping_method || 'kurir_toko';
+
+    if (shippingState.allowed === false) {
+        Swal.fire({
+            icon: 'warning',
+            title: 'Pengiriman Tidak Tersedia',
+            text: shippingState.message || 'Metode pengiriman yang Anda pilih tidak tersedia untuk keranjang/alamat ini.'
+        });
         return;
     }
 
-    // Validasi Alamat: maksimal 300 karakter
-    if (alamat.trim().length > 300) {
-        Swal.fire({ icon: 'warning', text: 'Detail Alamat terlalu panjang! Maksimal 300 karakter.' });
-        document.getElementById('alamat').focus();
-        return;
+    if (shippingMethod !== 'ambil_toko') {
+        if (!alamat || alamat.trim() === "") {
+            Swal.fire({ icon: 'warning', text: 'Mohon isi Alamat Pengiriman!' });
+            document.getElementById('alamat').focus();
+            return;
+        }
+
+        // Validasi Alamat: maksimal 300 karakter
+        if (alamat.trim().length > 300) {
+            Swal.fire({ icon: 'warning', text: 'Detail Alamat terlalu panjang! Maksimal 300 karakter.' });
+            document.getElementById('alamat').focus();
+            return;
+        }
     }
 
     if (noHp.trim().length > 15) {
-        Swal.fire({ icon: 'warning', text: 'Detail Alamat terlalu panjang! Maksimal 300 karakter.' });
+        Swal.fire({ icon: 'warning', text: 'No HP terlalu panjang! Maksimal 15 digit.' });
         document.getElementById('nohp').focus();
         return;
     }
@@ -964,19 +992,27 @@ function payNow() {
     }
 
     let catatan = document.getElementById('catatan')?.value || "-";
-    let destLat = document.getElementById('destination_lat')?.value || null;
-    let destLng = document.getElementById('destination_lng')?.value || null;
+    let destLat = shippingMethod === 'ambil_toko' ? null : (document.getElementById('destination_lat')?.value || null);
+    let destLng = shippingMethod === 'ambil_toko' ? null : (document.getElementById('destination_lng')?.value || null);
+    let expeditionService = shippingMethod === 'ekspedisi'
+        ? (document.getElementById('expedition_service')?.value || shippingState.expedition_service || 'JNE Reguler')
+        : null;
+    let finalAddress = shippingMethod === 'ambil_toko' ? 'Ambil di Toko (Al-Fazza Bakery)' : alamat;
+    let totalWithShipping = grandTotal + (shippingState.shipping_cost || 0);
 
     fetch("/checkout/process", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Accept": "application/json", "X-CSRF-TOKEN": csrfToken.getAttribute('content') },
         body: JSON.stringify({
-            total_price: grandTotal, 
+            total_price: totalWithShipping, 
             items: cart,
             customer_name: namaPembeli,
             customer_email: emailPembeli,
             customer_phone: noHp,
-            delivery_address: alamat,
+            shipping_method: shippingMethod,
+            expedition_service: expeditionService,
+            shipping_distance_km: shippingState.shipping_distance_km ?? null,
+            delivery_address: finalAddress,
             delivery_date: tanggalKirim,
             destination_lat: destLat ? parseFloat(destLat) : null,
             destination_lng: destLng ? parseFloat(destLng) : null,

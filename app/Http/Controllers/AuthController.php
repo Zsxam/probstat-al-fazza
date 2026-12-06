@@ -29,12 +29,25 @@ class AuthController extends Controller
             $request->session()->regenerate();
 
             // Cek role user yang baru saja login
-            $role = Auth::user()->role;
+            $user = Auth::user();
+            $role = $user->role;
+
+            if ($role === 'kurir' && $user->is_active === false) {
+                Auth::logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+
+                return back()->withErrors([
+                    'email' => 'Akun kurir Anda sedang dinonaktifkan. Hubungi Admin.',
+                ])->onlyInput('email');
+            }
 
             if ($role === 'admin') {
                 return redirect()->route('admin.dashboard');
             } elseif ($role === 'kasir') {
                 return redirect()->route('kasir.dashboard');
+            } elseif ($role === 'kurir') {
+                return redirect()->route('kurir.dashboard');
             }
 
             // Role tidak dikenali: akhiri sesi agar tidak tertahan di halaman login

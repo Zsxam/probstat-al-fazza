@@ -34,6 +34,9 @@
         <a href="{{ route('admin.stok.index') }}" class="block text-white no-underline p-3 mb-2.5 rounded transition-colors duration-300 hover:bg-primary-brown {{ request()->routeIs('admin.stok.*') ? 'bg-primary-brown' : '' }}">
             <i class="fa-solid fa-boxes-stacked w-6"></i> Kelola Stok
         </a>
+        <a href="{{ route('admin.kurir.index') }}" class="block text-white no-underline p-3 mb-2.5 rounded transition-colors duration-300 hover:bg-primary-brown {{ request()->routeIs('admin.kurir.*') ? 'bg-primary-brown' : '' }}">
+            <i class="fa-solid fa-motorcycle w-6"></i> Kelola Kurir
+        </a>
         <a href="{{ route('admin.laporan.index') }}" class="block text-white no-underline p-3 mb-2.5 rounded transition-colors duration-300 hover:bg-primary-brown {{ request()->routeIs('admin.laporan.*') ? 'bg-primary-brown' : '' }}">
             <i class="fa-solid fa-chart-line w-6"></i> Laporan Keuangan
         </a>

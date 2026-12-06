@@ -18,17 +18,46 @@ class TransactionController extends Controller
         $this->checkoutService = $checkoutService;
     }
 
+    public function shippingQuote(Request $request)
+    {
+        $validated = $request->validate([
+            'items' => 'required|array|min:1',
+            'items.*.id' => 'required|integer|exists:products,id',
+            'items.*.quantity' => 'required|integer|min:1',
+            'shipping_method' => 'required|in:kurir_toko,ekspedisi,ambil_toko',
+            'destination_lat' => 'nullable|numeric|between:-90,90',
+            'destination_lng' => 'nullable|numeric|between:-180,180',
+            'expedition_service' => 'nullable|string|max:60',
+            'shipping_distance_km' => 'nullable|numeric|min:0|max:5000',
+        ]);
+
+        $quote = $this->checkoutService->evaluateShippingQuote(
+            $validated['items'],
+            $validated['shipping_method'],
+            isset($validated['destination_lat']) ? (float) $validated['destination_lat'] : null,
+            isset($validated['destination_lng']) ? (float) $validated['destination_lng'] : null,
+            $validated['expedition_service'] ?? null,
+            isset($validated['shipping_distance_km']) ? (float) $validated['shipping_distance_km'] : null
+        );
+
+        return response()->json($quote);
+    }
+
     public function processCheckout(ProcessCheckoutRequest $request)
     {
         $data = $request->validated();
         
+        $shippingMethod = $data['shipping_method'] ?? 'kurir_toko';
         $customerData = [
             'user_id' => Auth::id() ?? null,
             'customer_name' => $data['customer_name'],
             'customer_email' => $data['customer_email'],
             'customer_phone' => $data['customer_phone'],
             'delivery_date' => $data['delivery_date'],
-            'delivery_address' => $data['delivery_address'],
+            'shipping_method' => $shippingMethod,
+            'expedition_service' => $data['expedition_service'] ?? null,
+            'shipping_distance_km' => $data['shipping_distance_km'] ?? null,
+            'delivery_address' => $shippingMethod === 'ambil_toko' ? 'Ambil di Toko (Al-Fazza Bakery)' : ($data['delivery_address'] ?? ''),
             'destination_lat' => $data['destination_lat'] ?? null,
             'destination_lng' => $data['destination_lng'] ?? null,
             'notes' => $data['notes'] ?? null,

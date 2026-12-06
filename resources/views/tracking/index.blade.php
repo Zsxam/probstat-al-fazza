@@ -50,9 +50,18 @@
                             <span id="live-indicator" class="inline-flex items-center gap-1.5 bg-green-50 text-green-700 border border-green-200 px-2.5 py-0.5 rounded-full text-xs font-bold">
                                 <span class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span> LIVE AUTO-UPDATE
                             </span>
-                            @if($transaction->is_sameday && $transaction->order_type !== 'qr')
+                            @if($transaction->is_sameday && $trackingPayload['is_delivery_order'])
                                 <span class="inline-flex items-center gap-1 bg-orange-100 text-orange-700 border border-orange-200 px-2.5 py-0.5 rounded-full text-xs font-bold">
                                     <i class="fa-solid fa-bolt"></i> SAME-DAY DELIVERY
+                                </span>
+                            @endif
+                            @if($trackingPayload['is_expedition_order'])
+                                <span class="inline-flex items-center gap-1 bg-blue-100 text-blue-800 border border-blue-200 px-2.5 py-0.5 rounded-full text-xs font-bold">
+                                    <i class="fa-solid fa-box-open"></i> EKSPEDISI ({{ $trackingPayload['expedition_service'] ?? 'Luar Kota' }})
+                                </span>
+                            @elseif($trackingPayload['is_pickup_order'])
+                                <span class="inline-flex items-center gap-1 bg-green-100 text-green-800 border border-green-200 px-2.5 py-0.5 rounded-full text-xs font-bold">
+                                    <i class="fa-solid fa-store"></i> AMBIL DI TOKO
                                 </span>
                             @endif
                             @if($transaction->order_type === 'qr')
@@ -90,20 +99,38 @@
                 <!-- Visual Progress Stepper -->
                 @php
                     $isQr = $transaction->order_type === 'qr';
-                    $steps = $isQr
-                        ? [
+                    $isExpedition = $trackingPayload['is_expedition_order'];
+                    $isPickup = $trackingPayload['is_pickup_order'];
+                    if ($isQr) {
+                        $steps = [
                             ['key' => 'baru', 'label' => 'Pesanan Masuk', 'icon' => 'fa-receipt'],
                             ['key' => 'dikonfirmasi', 'label' => 'Dikonfirmasi', 'icon' => 'fa-clipboard-check'],
                             ['key' => 'diproses', 'label' => 'Sedang Diproses', 'icon' => 'fa-fire-burner'],
                             ['key' => 'siap_disajikan', 'label' => 'Siap Disajikan', 'icon' => 'fa-bell-concierge'],
                             ['key' => 'selesai', 'label' => 'Selesai', 'icon' => 'fa-circle-check'],
-                        ]
-                        : [
+                        ];
+                    } elseif ($isPickup) {
+                        $steps = [
+                            ['key' => 'baru', 'label' => 'Pesanan Diterima', 'icon' => 'fa-clipboard-check'],
+                            ['key' => 'diproses', 'label' => 'Sedang Diproses', 'icon' => 'fa-bread-slice'],
+                            ['key' => 'dikirim', 'label' => 'Siap Diambil', 'icon' => 'fa-store'],
+                            ['key' => 'selesai', 'label' => 'Pesanan Diambil', 'icon' => 'fa-circle-check'],
+                        ];
+                    } elseif ($isExpedition) {
+                        $steps = [
+                            ['key' => 'baru', 'label' => 'Pesanan Diterima', 'icon' => 'fa-clipboard-check'],
+                            ['key' => 'diproses', 'label' => 'Sedang Dikemas', 'icon' => 'fa-box'],
+                            ['key' => 'dikirim', 'label' => 'Dikirim Ekspedisi', 'icon' => 'fa-truck-fast'],
+                            ['key' => 'selesai', 'label' => 'Pesanan Tiba', 'icon' => 'fa-house-circle-check'],
+                        ];
+                    } else {
+                        $steps = [
                             ['key' => 'baru', 'label' => 'Pesanan Diterima', 'icon' => 'fa-clipboard-check'],
                             ['key' => 'diproses', 'label' => 'Sedang Diproses', 'icon' => 'fa-bread-slice'],
                             ['key' => 'dikirim', 'label' => 'Sedang Diantar', 'icon' => 'fa-motorcycle'],
                             ['key' => 'selesai', 'label' => 'Pesanan Tiba', 'icon' => 'fa-house-circle-check'],
                         ];
+                    }
                 @endphp
 
                 <div class="relative pt-2 pb-4" id="stepper-container">
@@ -164,6 +191,65 @@
                         </div>
                     </div>
                 </div>
+            @elseif($trackingPayload['is_expedition_order'])
+                <!-- Kartu Pengiriman Ekspedisi Luar Kota (Khusus Cookies) -->
+                <div class="bg-white rounded-2xl overflow-hidden shadow-[0_4px_20px_rgba(0,0,0,0.06)] border border-blue-200">
+                    <div class="bg-blue-700 text-white px-6 py-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                        <div>
+                            <h3 class="m-0 text-lg font-bold flex items-center gap-2">
+                                <i class="fa-solid fa-truck-fast text-yellow-300"></i> Pengiriman Ekspedisi Luar Kota
+                            </h3>
+                            <p class="m-0 text-xs text-white/85">Pesanan Cookies Anda dikirim melalui mitra ekspedisi terpercaya.</p>
+                        </div>
+                        <span id="tracking-exp-service" class="bg-white/20 px-3.5 py-1.5 rounded-lg text-xs font-bold">
+                            {{ $trackingPayload['expedition_service'] ?? 'Ekspedisi Reguler' }}
+                        </span>
+                    </div>
+
+                    <div class="p-6">
+                        <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-blue-50/70 border border-blue-200 rounded-xl p-5">
+                            <div>
+                                <div class="text-xs font-bold uppercase tracking-wider text-blue-700 mb-1">Nomor Resi Pengiriman</div>
+                                <div id="tracking-resi-number" class="text-xl md:text-2xl font-mono font-extrabold text-dark-brown tracking-wide">
+                                    {{ $trackingPayload['tracking_number'] ?: 'Menunggu Input Admin' }}
+                                </div>
+                                <p id="tracking-resi-hint" class="text-xs text-text-muted m-0 mt-1">
+                                    {{ $trackingPayload['tracking_number'] ? 'Salin nomor resi di atas untuk melacak paket langsung di situs/aplikasi ekspedisi.' : 'Nomor resi akan tampil otomatis di sini segera setelah paket diserahkan ke ekspedisi.' }}
+                                </p>
+                            </div>
+                            <button type="button" id="btn-copy-resi" onclick="copyResiNumber()" class="{{ $trackingPayload['tracking_number'] ? '' : 'hidden' }} bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-lg font-bold text-sm border-none cursor-pointer transition inline-flex items-center gap-2 whitespace-nowrap">
+                                <i class="fa-regular fa-copy"></i> Salin Resi
+                            </button>
+                        </div>
+
+                        <div class="mt-4 text-xs text-text-muted flex items-start gap-2">
+                            <i class="fa-solid fa-location-dot text-blue-600 mt-0.5"></i>
+                            <div><strong>Alamat Tujuan:</strong> {{ $transaction->delivery_address }}</div>
+                        </div>
+                    </div>
+                </div>
+            @elseif($trackingPayload['is_pickup_order'])
+                <!-- Kartu Ambil Langsung di Toko (Pick-Up) -->
+                <div class="bg-white rounded-2xl overflow-hidden shadow-[0_4px_20px_rgba(0,0,0,0.06)] border border-green-200">
+                    <div class="bg-success text-white px-6 py-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                        <div>
+                            <h3 class="m-0 text-lg font-bold flex items-center gap-2">
+                                <i class="fa-solid fa-store"></i> Pengambilan di Toko (Pick-Up)
+                            </h3>
+                            <p class="m-0 text-xs text-white/85">Tunjukkan nomor invoice Anda kepada kasir saat mengambil pesanan.</p>
+                        </div>
+                        <span class="bg-white/20 px-3 py-1 rounded-lg text-xs font-bold">GRATIS ONGKIR</span>
+                    </div>
+                    <div class="p-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                        <div>
+                            <div class="font-bold text-dark-brown text-base">Al-Fazza Bakery</div>
+                            <div class="text-sm text-text-muted mt-0.5">{{ $storeCoords['address'] }}</div>
+                        </div>
+                        <a href="https://www.google.com/maps/search/?api=1&query={{ $storeCoords['lat'] }},{{ $storeCoords['lng'] }}" target="_blank" class="bg-success hover:bg-green-700 text-white px-4 py-2.5 rounded-lg font-bold text-sm no-underline inline-flex items-center gap-2 transition">
+                            <i class="fa-solid fa-diamond-turn-right"></i> Arahkan via Google Maps
+                        </a>
+                    </div>
+                </div>
             @endif
 
             <!-- Detail Timeline Logs & Order Items -->
@@ -211,7 +297,25 @@
                         @endif
                     </div>
 
-                    <div class="mt-5 pt-4 border-t-2 border-border-cream flex justify-between items-center text-lg font-extrabold text-dark-brown">
+                    @if(in_array($transaction->order_type, ['online', 'custom-order']))
+                        <div class="mt-4 pt-3 border-t border-dashed border-border-light flex justify-between items-center text-sm text-text-muted">
+                            <span>
+                                Ongkos Kirim
+                                @if($trackingPayload['is_expedition_order'])
+                                    ({{ $trackingPayload['expedition_service'] ?? 'Ekspedisi' }})
+                                @elseif($trackingPayload['is_pickup_order'])
+                                    (Ambil di Toko)
+                                @else
+                                    (Kurir Al-Fazza{{ $trackingPayload['shipping_distance_km'] ? ' • ~' . number_format($trackingPayload['shipping_distance_km'], 1) . ' km' : '' }})
+                                @endif
+                            </span>
+                            <span class="font-bold {{ ($trackingPayload['shipping_cost'] ?? 0) > 0 ? 'text-dark-brown' : 'text-success' }}">
+                                {{ ($trackingPayload['shipping_cost'] ?? 0) > 0 ? 'Rp ' . number_format($trackingPayload['shipping_cost'], 0, ',', '.') : 'Gratis (Rp 0)' }}
+                            </span>
+                        </div>
+                    @endif
+
+                    <div class="mt-4 pt-4 border-t-2 border-border-cream flex justify-between items-center text-lg font-extrabold text-dark-brown">
                         <span>Total Pembayaran</span>
                         <span class="text-primary-brown">Rp {{ number_format($transaction->total_amount, 0, ',', '.') }}</span>
                     </div>
@@ -259,7 +363,52 @@
     let storeMarker = null;
     let destMarker = null;
     let courierMarker = null;
-    let routeLine = null;
+    let fullRoadLine = null;
+    let courierRemainLine = null;
+    let lastRoutedKey = '';
+
+    async function fetchOsrmRoad(fromLatLng, toLatLng) {
+        try {
+            const url = `https://router.project-osrm.org/route/v1/driving/${fromLatLng[1]},${fromLatLng[0]};${toLatLng[1]},${toLatLng[0]}?overview=full&geometries=geojson`;
+            const res = await fetch(url);
+            if (!res.ok) throw new Error('OSRM error');
+            const data = await res.json();
+            if (data.code === 'Ok' && data.routes && data.routes.length > 0) {
+                const r = data.routes[0];
+                return {
+                    points: r.geometry.coordinates.map(c => [c[1], c[0]]),
+                    distanceKm: (r.distance / 1000).toFixed(2),
+                    durationMin: Math.max(1, Math.ceil(r.duration / 60)),
+                };
+            }
+        } catch (err) {
+            console.warn('OSRM tracking fallback:', err);
+        }
+        return { points: [fromLatLng, toLatLng], distanceKm: null, durationMin: null };
+    }
+
+    async function updateLiveRoadRoute(cPos, destLatLng, orderStatus) {
+        if (!map || !courierRemainLine) return;
+
+        if (orderStatus === 'selesai') {
+            courierRemainLine.setLatLngs([]);
+            return;
+        }
+
+        const key = `${cPos[0].toFixed(5)},${cPos[1].toFixed(5)}->${destLatLng[0].toFixed(5)},${destLatLng[1].toFixed(5)}`;
+        if (key === lastRoutedKey) return;
+        lastRoutedKey = key;
+
+        const road = await fetchOsrmRoad(cPos, destLatLng);
+        courierRemainLine.setLatLngs(road.points);
+
+        if (orderStatus === 'dikirim' && road.distanceKm !== null) {
+            const etaText = document.getElementById('eta-text');
+            const distText = document.getElementById('distance-text');
+            if (etaText) etaText.textContent = `Estimasi tiba ~${road.durationMin} menit (${road.distanceKm} km via jalan raya)`;
+            if (distText) distText.textContent = `Sisa jarak jalan: ${road.distanceKm} km (~${road.durationMin} mnt)`;
+        }
+    }
 
     function updateStepper(orderStatus) {
         const rejBanner = document.getElementById('rejected-banner');
@@ -336,15 +485,26 @@
         courierMarker = L.marker(courierStart, { icon: courierIcon }).addTo(map)
             .bindPopup('<strong>' + data.courier.name + '</strong><br>Kurir Al-Fazza Bakery');
 
-        routeLine = L.polyline([storeLatLng, courierStart, destLatLng], {
-            color: '#a67c52',
+        // Garis latar jalur jalan raya dari Toko ke Tujuan
+        fullRoadLine = L.polyline([storeLatLng, destLatLng], {
+            color: '#9ca3af',
             weight: 4,
-            dashArray: '8, 8',
-            opacity: 0.85
+            dashArray: '6, 8',
+            opacity: 0.7
         }).addTo(map);
 
-        const bounds = L.latLngBounds([storeLatLng, destLatLng, courierStart]);
-        map.fitBounds(bounds, { padding: [50, 50] });
+        // Garis aktif sisa perjalanan jalan raya dari Kurir ke Tujuan
+        courierRemainLine = L.polyline([courierStart, destLatLng], {
+            color: '#ef6c00',
+            weight: 5,
+            opacity: 0.9
+        }).addTo(map);
+
+        // Muat jalur jalan raya utama dari Toko -> Tujuan
+        fetchOsrmRoad(storeLatLng, destLatLng).then((road) => {
+            fullRoadLine.setLatLngs(road.points);
+            map.fitBounds(L.latLngBounds(road.points), { padding: [50, 50] });
+        });
     }
 
     function applyTrackingUpdate(data) {
@@ -385,6 +545,23 @@
             courierNameEl.textContent = data.courier.name;
         }
 
+        if (data.is_expedition_order) {
+            const resiEl = document.getElementById('tracking-resi-number');
+            const hintEl = document.getElementById('tracking-resi-hint');
+            const copyBtn = document.getElementById('btn-copy-resi');
+            const expSvcEl = document.getElementById('tracking-exp-service');
+            if (expSvcEl && data.expedition_service) expSvcEl.textContent = data.expedition_service;
+            if (resiEl) {
+                resiEl.textContent = data.tracking_number ? data.tracking_number : 'Menunggu Input Admin';
+            }
+            if (hintEl) {
+                hintEl.textContent = data.tracking_number
+                    ? 'Salin nomor resi di atas untuk melacak paket langsung di situs/aplikasi ekspedisi.'
+                    : 'Nomor resi akan tampil otomatis di sini segera setelah paket diserahkan ke ekspedisi.';
+            }
+            if (copyBtn) copyBtn.classList.toggle('hidden', !data.tracking_number);
+        }
+
         if (map && data.is_delivery_order) {
             const storeLatLng = [data.store.lat, data.store.lng];
             const destLatLng = [data.destination.lat, data.destination.lng];
@@ -392,12 +569,14 @@
 
             if (data.order_status === 'selesai') {
                 courierMarker.setLatLng(destLatLng);
-                routeLine.setLatLngs([storeLatLng, destLatLng]);
+                updateLiveRoadRoute(destLatLng, destLatLng, 'selesai');
             } else if (data.courier.lat && data.courier.lng) {
                 const cPos = [data.courier.lat, data.courier.lng];
                 courierMarker.setLatLng(cPos);
                 courierMarker.setPopupContent(`<strong>${data.courier.name}</strong><br>Update: ${data.courier.updated_at || 'Baru saja'}`);
-                routeLine.setLatLngs([storeLatLng, cPos, destLatLng]);
+                updateLiveRoadRoute(cPos, destLatLng, data.order_status);
+            } else {
+                updateLiveRoadRoute(storeLatLng, destLatLng, data.order_status);
             }
         }
 
@@ -419,6 +598,18 @@
         const div = document.createElement('div');
         div.textContent = text || '';
         return div.innerHTML;
+    }
+
+    function copyResiNumber() {
+        const resi = (document.getElementById('tracking-resi-number')?.textContent || '').trim();
+        if (!resi || resi === 'Menunggu Input Admin') return;
+        navigator.clipboard?.writeText(resi).then(() => {
+            if (typeof Swal !== 'undefined') {
+                Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'Nomor resi disalin!', text: resi, showConfirmButton: false, timer: 1800 });
+            } else {
+                alert('Nomor resi disalin: ' + resi);
+            }
+        });
     }
 
     document.addEventListener('DOMContentLoaded', () => {
