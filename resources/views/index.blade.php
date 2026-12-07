@@ -118,7 +118,6 @@
             <button class="bg-[#BFA186] text-white border-none py-3 px-8 rounded shadow-sm text-sm md:text-base font-bold cursor-pointer transition-colors duration-300 ease-in hover:bg-[#A58B76]" onclick="window.location.href='{{ url('/about') }}'">Jelajahi Kami</button>
         </div>
     </section>
-    <script src="{{ asset('assets/js/script.js') }}?v={{ time() }}"></script>
     <script>
         document.addEventListener("DOMContentLoaded", function() {
             if (!sessionStorage.getItem('welcome_shown')) {

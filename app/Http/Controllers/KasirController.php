@@ -84,6 +84,11 @@ class KasirController extends Controller
         $transaksi = Transaction::with(['details.product' => function ($q) {
             $q->withTrashed();
         }])->findOrFail($id);
+
+        if ($transaksi->payment_status === 'pending' && !empty($transaksi->snap_token)) {
+            $transaksi = $this->checkoutService->syncMidtransStatus($transaksi);
+        }
+
         return view('kasir.selesai', compact('transaksi'));
     }
 

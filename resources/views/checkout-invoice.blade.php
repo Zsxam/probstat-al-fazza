@@ -119,8 +119,11 @@
 
         <div class="flex flex-col gap-2.5">
             @if($transaksi->payment_status == 'pending' && !empty($transaksi->snap_token))
-                <button type="button" onclick="bukaMidtransUlang('{{ $transaksi->snap_token }}')" class="bg-warning text-white p-3 rounded-lg border-none font-bold cursor-pointer text-base w-full transition-all duration-300 mb-1.5 hover:bg-warning-hover">
+                <button type="button" onclick="bukaMidtransUlang('{{ $transaksi->snap_token }}')" class="bg-warning text-white p-3 rounded-lg border-none font-bold cursor-pointer text-base w-full transition-all duration-300 hover:bg-warning-hover">
                     <i class="fa-solid fa-wallet"></i> LANJUTKAN PEMBAYARAN
+                </button>
+                <button type="button" onclick="location.reload()" class="bg-white text-dark-brown border border-border-medium p-2.5 rounded-lg font-bold cursor-pointer text-sm w-full transition-all duration-300 hover:bg-bg-cream">
+                    <i class="fa-solid fa-arrows-rotate"></i> Sudah Bayar? Cek Status Pembayaran
                 </button>
             @endif
 
@@ -152,7 +155,7 @@
                     Swal.fire({ icon: 'error', title: 'Oops...', text: 'Pembayaran gagal diproses!' });
                 },
                 onClose: function() {
-                    console.log('User menutup popup.');
+                    location.reload(); // Cek otomatis status terbaru ke Midtrans jika sudah sempat membayar
                 }
             });
         }

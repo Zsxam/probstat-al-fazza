@@ -37,6 +37,7 @@ class ProcessCheckoutRequest extends FormRequest
             'items.required' => 'Keranjang belanja tidak boleh kosong.',
             'items.array' => 'Format keranjang tidak valid.',
             'items.min' => 'Keranjang belanja minimal berisi 1 produk.',
+            'items.*.id.required' => 'Format keranjang lama terdeteksi (ID produk kosong). Mohon kosongkan keranjang lalu tambahkan ulang produk.',
             'items.*.id.exists' => 'Salah satu produk di keranjang tidak ditemukan di database.',
             'customer_name.required' => 'Nama lengkap wajib diisi.',
             'customer_email.required' => 'Email wajib diisi.',

@@ -699,63 +699,143 @@ class CheckoutService
         }
     }
 
-    public function handleMidtransCallback($notification)
+    /**
+     * Sinkronisasi aktif status pembayaran langsung ke Midtrans API (Outbound).
+     * Memastikan status transaksi tetap otomatis berubah menjadi LUNAS/GAGAL
+     * meski berjalan di localhost (tanpa ngrok/webhook) atau saat webhook terlambat.
+     */
+    public function syncMidtransStatus(Transaction $transaction): Transaction
     {
-        DB::beginTransaction();
+        if (
+            app()->environment('testing')
+            || $transaction->payment_status !== 'pending'
+            || empty($transaction->snap_token)
+            || empty($transaction->invoice_number)
+            || $transaction->order_type === 'qr'
+        ) {
+            return $transaction;
+        }
+
         try {
             $this->configureMidtrans();
+            $status = \Midtrans\Transaction::status($transaction->invoice_number);
 
-            $notif = new \Midtrans\Notification();
+            if (is_object($status) && !empty($status->transaction_status)) {
+                $this->applyMidtransStatus(
+                    $transaction->invoice_number,
+                    (string) $status->transaction_status,
+                    isset($status->payment_type) ? (string) $status->payment_type : null,
+                    $status->gross_amount ?? $transaction->total_amount,
+                    isset($status->fraud_status) ? (string) $status->fraud_status : null
+                );
 
-            $transaction = $notif->transaction_status;
-            $type = $notif->payment_type;
-            $order_id = $notif->order_id;
-            $fraud = $notif->fraud_status;
+                $transaction->refresh();
+            }
+        } catch (Exception $e) {
+            // 404 wajar jika user menutup popup Midtrans sebelum memilih metode pembayaran
+            if (!str_contains($e->getMessage(), '404')) {
+                \Illuminate\Support\Facades\Log::warning('Midtrans status sync skipped: ' . $e->getMessage());
+            }
+        }
 
-            $transaksi = Transaction::where('invoice_number', $order_id)->lockForUpdate()->first();
-            
+        return $transaction;
+    }
+
+    /**
+     * Terapkan perubahan status Midtrans secara idempoten (aman dipanggil berkali-kali
+     * baik oleh Webhook maupun oleh syncMidtransStatus tanpa dobel potong stok / dobel email).
+     */
+    public function applyMidtransStatus(
+        string $orderId,
+        string $transactionStatus,
+        ?string $paymentType = null,
+        $grossAmount = null,
+        ?string $fraudStatus = null
+    ): bool {
+        DB::beginTransaction();
+        try {
+            $transaksi = Transaction::where('invoice_number', $orderId)->lockForUpdate()->first();
+
             if (!$transaksi) {
                 throw new Exception('Transaksi tidak ditemukan.');
             }
 
             $wasAlreadySuccess = ($transaksi->payment_status === 'success');
+            $wasAlreadyFailed = ($transaksi->payment_status === 'failed');
+            $shouldSendEmail = false;
+            $resolvedType = $paymentType ?: ($transaksi->payment_method ?: 'midtrans');
+            $resolvedAmount = $grossAmount !== null ? (int) $grossAmount : (int) $transaksi->total_amount;
 
-            if ($transaction == 'capture') {
-                if ($type == 'credit_card') {
-                    if ($fraud == 'challenge') {
-                        $transaksi->update(['payment_status' => 'pending']);
-                    } else {
-                        $transaksi->update(['payment_status' => 'success', 'payment_method' => $type, 'amount_paid' => (int) $notif->gross_amount]);
-                        // Kurangi stok setelah pembayaran kartu kredit dikonfirmasi sukses (idempoten)
-                        if (!$wasAlreadySuccess && $transaksi->order_type == 'online') {
-                            $this->kurangiStokOnline($transaksi, $order_id);
+            if ($transactionStatus === 'capture') {
+                if ($resolvedType === 'credit_card' && $fraudStatus === 'challenge') {
+                    if (!$wasAlreadySuccess) {
+                        $transaksi->update(['payment_status' => 'pending', 'payment_method' => $resolvedType]);
+                    }
+                } else {
+                    $transaksi->update([
+                        'payment_status' => 'success',
+                        'payment_method' => $resolvedType,
+                        'amount_paid' => $resolvedAmount,
+                    ]);
+                    if (!$wasAlreadySuccess) {
+                        if ($transaksi->order_type === 'online') {
+                            $this->kurangiStokOnline($transaksi, $orderId);
                         }
-                        if (!$wasAlreadySuccess) {
-                            $this->recordStatusLog($transaksi, $transaksi->order_status, 'Pembayaran Lunas (' . strtoupper($type) . ')', 'Pembayaran melalui Midtrans telah berhasil dikonfirmasi.');
-                        }
+                        $this->recordStatusLog(
+                            $transaksi,
+                            $transaksi->order_status,
+                            'Pembayaran Lunas (' . strtoupper(str_replace('_', ' ', $resolvedType)) . ')',
+                            'Pembayaran melalui Midtrans telah berhasil dikonfirmasi.'
+                        );
+                        $shouldSendEmail = true;
                     }
                 }
-            } else if ($transaction == 'settlement') {
-                $transaksi->update(['payment_status' => 'success', 'payment_method' => $type, 'amount_paid' => (int) $notif->gross_amount]);
-                // Kurangi stok setelah pembayaran online dikonfirmasi settlement (sukses, idempoten)
-                if (!$wasAlreadySuccess && $transaksi->order_type == 'online') {
-                    $this->kurangiStokOnline($transaksi, $order_id);
-                }
+            } elseif ($transactionStatus === 'settlement') {
+                $transaksi->update([
+                    'payment_status' => 'success',
+                    'payment_method' => $resolvedType,
+                    'amount_paid' => $resolvedAmount,
+                ]);
                 if (!$wasAlreadySuccess) {
-                    $this->recordStatusLog($transaksi, $transaksi->order_status, 'Pembayaran Lunas (' . strtoupper(str_replace('_', ' ', $type)) . ')', 'Pembayaran melalui Midtrans telah berhasil dikonfirmasi.');
+                    if ($transaksi->order_type === 'online') {
+                        $this->kurangiStokOnline($transaksi, $orderId);
+                    }
+                    $this->recordStatusLog(
+                        $transaksi,
+                        $transaksi->order_status,
+                        'Pembayaran Lunas (' . strtoupper(str_replace('_', ' ', $resolvedType)) . ')',
+                        'Pembayaran melalui Midtrans telah berhasil dikonfirmasi.'
+                    );
+                    $shouldSendEmail = true;
                 }
-            } else if ($transaction == 'pending') {
-                $transaksi->update(['payment_status' => 'pending']);
-            } else if ($transaction == 'deny' || $transaction == 'expire' || $transaction == 'cancel') {
-                $transaksi->update(['payment_status' => 'failed']);
-                $this->recordStatusLog($transaksi, 'gagal', 'Pembayaran Dibatalkan / Kedaluwarsa', 'Transaksi dibatalkan atau melewati batas waktu pembayaran.');
+            } elseif ($transactionStatus === 'pending') {
+                if (!$wasAlreadySuccess) {
+                    $updatePending = ['payment_status' => 'pending'];
+                    if (!empty($paymentType)) {
+                        $updatePending['payment_method'] = $paymentType;
+                    }
+                    $transaksi->update($updatePending);
+                }
+            } elseif (in_array($transactionStatus, ['deny', 'expire', 'cancel'], true)) {
+                if (!$wasAlreadySuccess) {
+                    $transaksi->update(['payment_status' => 'failed']);
+                    if (!$wasAlreadyFailed) {
+                        $this->recordStatusLog(
+                            $transaksi,
+                            'gagal',
+                            'Pembayaran Dibatalkan / Kedaluwarsa',
+                            'Transaksi dibatalkan atau melewati batas waktu pembayaran.'
+                        );
+                        $shouldSendEmail = true;
+                    }
+                }
             }
 
-            if ($transaksi->customer_email && in_array($transaksi->payment_status, ['success', 'failed'])) {
+            if ($shouldSendEmail && $transaksi->customer_email && in_array($transaksi->payment_status, ['success', 'failed'], true)) {
                 try {
                     $linkInvoice = config('app.url') . '/checkout/invoice/' . $transaksi->invoice_number . '?token=' . $transaksi->token;
-                    $emailTemplate = ($transaksi->payment_status == 'success') ? 'emails.invoice-paid' : 'emails.invoice';
-                    
+                    $emailTemplate = ($transaksi->payment_status === 'success') ? 'emails.invoice-paid' : 'emails.invoice';
+
                     Mail::send($emailTemplate, ['transaction' => $transaksi, 'linkInvoice' => $linkInvoice], function ($message) use ($transaksi) {
                         $message->to($transaksi->customer_email, $transaksi->customer_name)
                                 ->subject('Status Pembayaran Pesanan ' . $transaksi->invoice_number);
@@ -769,6 +849,25 @@ class CheckoutService
             return true;
         } catch (Exception $e) {
             DB::rollBack();
+            \Illuminate\Support\Facades\Log::error('Error applyMidtransStatus: ' . $e->getMessage() . ' di baris ' . $e->getLine());
+            return false;
+        }
+    }
+
+    public function handleMidtransCallback($notification)
+    {
+        try {
+            $this->configureMidtrans();
+            $notif = new \Midtrans\Notification();
+
+            return $this->applyMidtransStatus(
+                (string) $notif->order_id,
+                (string) $notif->transaction_status,
+                isset($notif->payment_type) ? (string) $notif->payment_type : null,
+                $notif->gross_amount ?? null,
+                isset($notif->fraud_status) ? (string) $notif->fraud_status : null
+            );
+        } catch (Exception $e) {
             \Illuminate\Support\Facades\Log::error('Gaib Error di Callback: ' . $e->getMessage() . ' di baris ' . $e->getLine());
             return false;
         }

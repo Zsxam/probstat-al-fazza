@@ -93,6 +93,12 @@ class TransactionController extends Controller
         if ($transaksi->token !== $request->query('token')) {
             abort(403, 'Akses Ditolak: Token keamanan tidak valid atau tidak ditemukan.');
         }
+
+        // Sinkronisasi langsung status pembayaran ke Midtrans jika masih pending
+        // (agar di localhost tanpa ngrok atau saat webhook delay, status langsung update ke LUNAS)
+        if ($transaksi->payment_status === 'pending') {
+            $transaksi = $this->checkoutService->syncMidtransStatus($transaksi);
+        }
         
         $ui = [];
         if ($transaksi->payment_status == 'success') {

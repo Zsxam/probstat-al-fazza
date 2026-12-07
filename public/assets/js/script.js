@@ -1,5 +1,23 @@
-// 2. State & inisialisasi
-let cart = JSON.parse(localStorage.getItem('alfazza_cart')) || [];
+// 2. State & inisialisasi (otomatis bersihkan item keranjang versi lama yang belum punya ID produk)
+let rawCart = [];
+try {
+    rawCart = JSON.parse(localStorage.getItem('alfazza_cart')) || [];
+} catch (e) {
+    rawCart = [];
+}
+let legacyCartCleaned = false;
+let cart = (Array.isArray(rawCart) ? rawCart : []).reduce((acc, item) => {
+    const parsedId = item && item.id !== undefined && item.id !== null ? parseInt(item.id, 10) : NaN;
+    if (!isNaN(parsedId) && parsedId > 0) {
+        acc.push({ ...item, id: parsedId, quantity: Math.max(1, parseInt(item.quantity, 10) || 1) });
+    } else {
+        legacyCartCleaned = true;
+    }
+    return acc;
+}, []);
+if (legacyCartCleaned) {
+    localStorage.setItem('alfazza_cart', JSON.stringify(cart));
+}
 let posCart = [];
 
 // Helper: Update character counter pada textarea
@@ -175,7 +193,12 @@ function saveCart() {
 }
 
 function addToCart(id, nama, harga, gambar, qty = 1, stok = 9999) {
-    let item = cart.find(i => i.id === id);
+    const parsedId = parseInt(id, 10);
+    if (isNaN(parsedId) || parsedId <= 0) {
+        Swal.fire({ icon: 'error', title: 'Gagal', text: 'ID produk tidak valid. Silakan muat ulang halaman.' });
+        return;
+    }
+    let item = cart.find(i => parseInt(i.id, 10) === parsedId);
     const currentQty = item ? item.quantity : 0;
 
     // Validasi stok: total qty di keranjang tidak boleh melebihi stok
@@ -193,10 +216,11 @@ function addToCart(id, nama, harga, gambar, qty = 1, stok = 9999) {
     }
 
     if (item) {
+        item.id = parsedId;
         item.quantity += qty;
         item.stok = stok; // Simpan info stok
     } else {
-        cart.push({ id: id, name: nama, price: harga, quantity: qty, image: gambar, stok: stok });
+        cart.push({ id: parsedId, name: nama, price: harga, quantity: qty, image: gambar, stok: stok });
     }
     
     saveCart();
@@ -289,8 +313,12 @@ function renderCheckoutSummary() {
     if (!list) return;
 
     if (cart.length === 0) {
-        Swal.fire({ icon: 'warning', title: 'Oops...', text: 'Keranjang belanja kosong!' });
-        window.location.href = '/';
+        const msg = legacyCartCleaned
+            ? 'Item keranjang lama telah dibersihkan otomatis karena pembaruan sistem. Silakan tambahkan ulang produk Anda.'
+            : 'Keranjang belanja kosong!';
+        Swal.fire({ icon: 'warning', title: 'Oops...', text: msg }).then(() => {
+            window.location.href = '/';
+        });
         return;
     }
 
@@ -571,7 +599,7 @@ function prosesCustomOrderMidtrans() {
                     Swal.fire({ icon: 'warning', text: 'Pembayaran gagal diproses!' });
                 },
                 onClose: function() {
-                    Swal.fire({ icon: 'warning', text: 'Kamu menutup halaman pembayaran sebelum menyelesaikan transaksi.' }); 
+                    window.location.href = "/checkout/invoice/" + data.invoice + "?token=" + data.token;
                 }
             });
         } else {
@@ -1046,7 +1074,10 @@ function payNow() {
                     Swal.fire({ icon: 'warning', text: 'Pembayaran gagal diproses!' });
                 },
                 onClose: function() {
-                    Swal.fire({ icon: 'warning', text: 'Kamu menutup halaman pembayaran sebelum menyelesaikan transaksi.' }); 
+                    localStorage.removeItem('alfazza_cart');
+                    cart = [];
+                    updateCartUI();
+                    window.location.href = "/checkout/invoice/" + data.invoice + "?token=" + data.token;
                 }
             });
         } else {

@@ -23,6 +23,9 @@ class TrackingController extends Controller
             $transaction = $this->findTransactionByCode($query);
             if (!$transaction) {
                 $notFound = true;
+            } elseif ($transaction->payment_status === 'pending' && !empty($transaction->snap_token)) {
+                $transaction = app(CheckoutService::class)->syncMidtransStatus($transaction);
+                $transaction->load(['details.product' => fn ($q) => $q->withTrashed(), 'statusLogs']);
             }
         }
 

@@ -359,7 +359,10 @@
         }
 
         async function requestShippingQuote() {
-            const currentCart = JSON.parse(localStorage.getItem('alfazza_cart')) || [];
+            const rawCart = JSON.parse(localStorage.getItem('alfazza_cart')) || [];
+            const currentCart = rawCart
+                .map(i => ({ id: parseInt(i?.id, 10), quantity: Math.max(1, parseInt(i?.quantity, 10) || 1) }))
+                .filter(i => !isNaN(i.id) && i.id > 0);
             if (currentCart.length === 0) return;
 
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
@@ -377,7 +380,7 @@
                         'X-CSRF-TOKEN': csrfToken
                     },
                     body: JSON.stringify({
-                        items: currentCart.map(i => ({ id: i.id, quantity: i.quantity })),
+                        items: currentCart,
                         shipping_method: method,
                         destination_lat: latVal ? parseFloat(latVal) : null,
                         destination_lng: lngVal ? parseFloat(lngVal) : null,
