@@ -161,4 +161,59 @@
         }
     </script>
 @endif
+@php
+    $isDraftTerminal = $transaksi->order_status === 'ditolak'
+        || $transaksi->payment_status === 'failed'
+        || ($transaksi->order_status === 'selesai' && $transaksi->payment_status === 'success');
+
+    $draftOrderPayload = [
+        'invoice' => $transaksi->invoice_number,
+        'customer_name' => $transaksi->customer_name,
+        'total_formatted' => 'Rp ' . number_format($transaksi->total_amount, 0, ',', '.'),
+        'created_at_label' => $transaksi->created_at ? $transaksi->created_at->translatedFormat('d M Y, H:i') : '-',
+        'invoice_url' => route('checkout.invoice', ['invoice' => $transaksi->invoice_number, 'token' => $transaksi->token]),
+        'track_url' => route('tracking.index', ['invoice' => $transaksi->invoice_number]),
+        'check_url' => route('api.tracking.status', ['invoice' => $transaksi->invoice_number]),
+    ];
+@endphp
+<script>
+    (function () {
+        const DRAFTS_KEY = 'alfazza_online_order_drafts';
+        const LEGACY_KEY = 'alfazza_active_online_order';
+        const isTerminal = @json($isDraftTerminal);
+        const currentOrder = @json($draftOrderPayload);
+        const currentInvoice = currentOrder.invoice;
+
+        try {
+            let drafts = [];
+            const rawDrafts = localStorage.getItem(DRAFTS_KEY);
+            if (rawDrafts) {
+                const parsed = JSON.parse(rawDrafts);
+                if (Array.isArray(parsed)) drafts = parsed;
+            }
+            const rawLegacy = localStorage.getItem(LEGACY_KEY);
+            if (rawLegacy) {
+                try {
+                    const legacy = JSON.parse(rawLegacy);
+                    if (legacy && legacy.invoice && !drafts.some(d => d.invoice === legacy.invoice)) {
+                        drafts.push(legacy);
+                    }
+                } catch (_) {}
+                localStorage.removeItem(LEGACY_KEY);
+            }
+
+            drafts = drafts.filter(d => d && d.invoice && d.invoice !== currentInvoice);
+
+            if (!isTerminal) {
+                drafts.unshift(currentOrder);
+            }
+
+            if (drafts.length > 0) {
+                localStorage.setItem(DRAFTS_KEY, JSON.stringify(drafts.slice(0, 20)));
+            } else {
+                localStorage.removeItem(DRAFTS_KEY);
+            }
+        } catch (_) {}
+    })();
+</script>
 @endsection

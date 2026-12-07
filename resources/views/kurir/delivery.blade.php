@@ -28,39 +28,39 @@
     </div>
 </div>
 
-<div class="grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-5">
+<div class="grid grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-5 items-start">
     <!-- Live Map Card -->
-    <div class="bg-white rounded-2xl shadow-xs border border-border-cream overflow-hidden">
-        <div class="bg-dark-brown text-white p-4 flex flex-wrap justify-between items-center gap-2">
+    <div class="min-w-0 bg-white rounded-2xl shadow-xs border border-border-cream overflow-hidden">
+        <div class="bg-dark-brown text-white p-3.5 sm:p-4 flex flex-wrap justify-between items-center gap-2">
             <div class="text-xs md:text-sm font-bold flex items-center gap-2">
                 <i class="fa-solid fa-motorcycle text-yellow-400"></i> Rute Jalan Pengantaran
             </div>
             <div class="flex flex-wrap gap-2">
-                <button type="button" id="btn-gps" onclick="toggleKurirGps()" class="bg-blue-600 hover:bg-blue-700 text-white border-none py-1.5 px-3 rounded-lg text-xs font-bold cursor-pointer transition inline-flex items-center gap-1.5">
+                <button type="button" id="btn-gps" onclick="toggleKurirGps()" class="bg-blue-600 hover:bg-blue-700 text-white border-none py-1.5 px-3 rounded-lg text-xs font-bold cursor-pointer transition inline-flex items-center gap-1.5 whitespace-nowrap">
                     <i class="fa-solid fa-satellite-dish"></i> GPS HP Asli
                 </button>
-                <button type="button" id="btn-sim" onclick="toggleKurirSim()" class="bg-warning hover:bg-orange-600 text-white border-none py-1.5 px-3 rounded-lg text-xs font-bold cursor-pointer transition inline-flex items-center gap-1.5">
+                <button type="button" id="btn-sim" onclick="toggleKurirSim()" class="bg-warning hover:bg-orange-600 text-white border-none py-1.5 px-3 rounded-lg text-xs font-bold cursor-pointer transition inline-flex items-center gap-1.5 whitespace-nowrap">
                     <i class="fa-solid fa-play"></i> Simulasi Demo
                 </button>
             </div>
         </div>
 
-        <div id="kurir-map" class="w-full h-[380px] md:h-[420px] z-10"></div>
+        <div id="kurir-map" class="w-full h-[300px] sm:h-[360px] lg:h-[420px] z-10"></div>
 
-        <div class="p-3.5 bg-bg-light border-t border-border-light flex justify-between items-center text-xs text-text-muted">
+        <div class="p-3.5 bg-bg-light border-t border-border-light flex flex-wrap justify-between items-center gap-2 text-xs text-text-muted">
             <span>Klik peta / aktifkan GPS untuk kirim posisi live</span>
             <span id="kurir-gps-status" class="font-bold text-primary-brown">Siap mengantar</span>
         </div>
     </div>
 
     <!-- Action Panel -->
-    <div class="bg-white rounded-2xl shadow-xs border border-border-cream p-5 flex flex-col gap-4">
+    <div class="min-w-0 bg-white rounded-2xl shadow-xs border border-border-cream p-4 sm:p-5 flex flex-col gap-4">
         <div class="border-b border-border-light pb-3">
             <div class="text-xs font-bold text-text-light uppercase">Penerima</div>
-            <div class="text-base font-extrabold text-dark-brown">{{ $transaction->customer_name }}</div>
-            <div class="text-xs text-text-muted mt-1">{{ $transaction->delivery_address }}</div>
+            <div class="text-base font-extrabold text-dark-brown break-words">{{ $transaction->customer_name }}</div>
+            <div class="text-xs text-text-muted mt-1 break-words leading-relaxed">{{ $transaction->delivery_address }}</div>
             @if($transaction->customer_phone)
-                <a href="https://wa.me/{{ preg_replace('/^0/', '62', preg_replace('/[^0-9]/', '', $transaction->customer_phone)) }}" target="_blank" class="mt-2 inline-flex items-center gap-1.5 bg-green-50 text-success border border-green-200 px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-green-100">
+                <a href="https://wa.me/{{ preg_replace('/^0/', '62', preg_replace('/[^0-9]/', '', $transaction->customer_phone)) }}" target="_blank" class="mt-2.5 inline-flex items-center gap-1.5 bg-green-50 text-success border border-green-200 px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-green-100 no-underline">
                     <i class="fa-brands fa-whatsapp"></i> Chat WA {{ $transaction->customer_phone }}
                 </a>
             @endif
@@ -69,26 +69,26 @@
         <div>
             <div class="text-xs font-bold text-text-light uppercase mb-1.5">Item Pesanan</div>
             @if($transaction->order_type === 'custom-order')
-                <div class="text-xs bg-bg-cream p-3 rounded-lg">{{ $transaction->custom_details }}</div>
+                <div class="text-xs bg-bg-cream p-3 rounded-lg break-words">{{ $transaction->custom_details }}</div>
             @else
                 <ul class="m-0 pl-4 text-xs text-text-dark space-y-1">
                     @foreach($transaction->details as $d)
-                        <li>{{ $d->product->nama ?? 'Produk' }} <strong>(x{{ $d->qty }})</strong></li>
+                        <li class="break-words">{{ $d->product->nama ?? 'Produk' }} <strong>(x{{ $d->qty }})</strong></li>
                     @endforeach
                 </ul>
             @endif
         </div>
 
         <div>
-            <label class="block text-xs font-bold text-text-muted mb-1">Catatan ke Pelanggan (Opsional)</label>
-            <input type="text" id="kurir-note" placeholder="Contoh: Sudah di depan gerbang" class="form-input text-xs">
+            <label class="block text-xs font-bold text-text-muted mb-1">Catatan ke Pelanggan (Opsional — tekan Enter untuk kirim)</label>
+            <input type="text" id="kurir-note" onkeydown="if(event.key==='Enter'){event.preventDefault();sendKurirStatus('dikirim', true);}" placeholder="Contoh: Sudah di depan gerbang" class="form-input w-full text-xs">
         </div>
 
-        <div class="mt-auto space-y-2.5">
-            <button type="button" onclick="sendKurirStatus('dikirim', true)" class="w-full bg-warning hover:bg-orange-600 text-white border-none py-3 rounded-xl font-bold text-sm cursor-pointer transition flex items-center justify-center gap-2">
-                <i class="fa-solid fa-motorcycle"></i> Mulai Antar / Update Posisi
-            </button>
-            <button type="button" onclick="confirmCompleteDelivery()" class="w-full bg-success hover:bg-green-700 text-white border-none py-3 rounded-xl font-bold text-sm cursor-pointer transition flex items-center justify-center gap-2">
+        <div class="pt-1 space-y-2.5">
+            <div id="kurir-distance-lock-hint" class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs text-center font-semibold leading-relaxed">
+                <i class="fa-solid fa-location-crosshairs mr-1"></i> Tombol <strong>Pesanan Selesai</strong> muncul otomatis saat posisi GPS kurir tiba di titik lokasi pemesan.
+            </div>
+            <button type="button" id="btn-complete-delivery" onclick="confirmCompleteDelivery()" class="hidden w-full bg-success hover:bg-green-700 text-white border-none py-3 rounded-xl font-bold text-sm cursor-pointer transition flex items-center justify-center gap-2 shadow-md">
                 <i class="fa-solid fa-circle-check"></i> Pesanan Diterima (Selesai)
             </button>
         </div>
@@ -108,6 +108,34 @@
     let roadDurationS = 0;
     let simTimer = null;
     let gpsWatchId = null;
+    const ARRIVAL_RADIUS_METERS = 10;
+
+    function haversineMeters(a, b) {
+        const R = 6371000;
+        const dLat = (b[0] - a[0]) * Math.PI / 180;
+        const dLon = (b[1] - a[1]) * Math.PI / 180;
+        const s = Math.sin(dLat / 2) ** 2
+            + Math.cos(a[0] * Math.PI / 180) * Math.cos(b[0] * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+        return R * (2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s)));
+    }
+
+    function syncArrivalButton() {
+        const btnComplete = document.getElementById('btn-complete-delivery');
+        const hintEl = document.getElementById('kurir-distance-lock-hint');
+        if (!btnComplete) return;
+
+        const distM = Math.round(haversineMeters(curPos, DEST));
+        const hasArrived = distM <= ARRIVAL_RADIUS_METERS;
+
+        btnComplete.classList.toggle('hidden', !hasArrived);
+        if (hintEl) {
+            hintEl.classList.toggle('hidden', hasArrived);
+            if (!hasArrived) {
+                const distLabel = distM >= 1000 ? (distM / 1000).toFixed(2) + ' km' : distM + ' m';
+                hintEl.innerHTML = `<i class="fa-solid fa-location-crosshairs mr-1"></i> Jarak ke titik pemesan: <strong>${distLabel}</strong> — tiba di lokasi untuk konfirmasi selesai.`;
+            }
+        }
+    }
 
     async function loadOsrmRoute() {
         try {
@@ -158,6 +186,7 @@
         courierMarker.on('dragend', () => {
             const p = courierMarker.getLatLng();
             curPos = [p.lat, p.lng];
+            syncArrivalButton();
             sendKurirStatus('dikirim', false);
         });
 
@@ -165,10 +194,12 @@
         passedRoadLine = L.polyline([], { color: '#ef6c00', weight: 5, opacity: 0.95 }).addTo(map);
 
         await loadOsrmRoute();
+        syncArrivalButton();
 
         map.on('click', (e) => {
             curPos = [e.latlng.lat, e.latlng.lng];
             courierMarker.setLatLng(curPos);
+            syncArrivalButton();
             sendKurirStatus('dikirim', false);
         });
     });
@@ -202,6 +233,10 @@
     }
 
     function confirmCompleteDelivery() {
+        if (haversineMeters(curPos, DEST) > ARRIVAL_RADIUS_METERS) {
+            Swal.fire({ icon: 'warning', title: 'Belum Tiba di Lokasi', text: 'Posisi GPS kurir harus berada tepat di lokasi pemesan terlebih dahulu.' });
+            return;
+        }
         Swal.fire({
             title: 'Tandai Pesanan Selesai?',
             text: 'Pastikan pesanan sudah diterima langsung oleh pelanggan.',
@@ -236,6 +271,7 @@
                 curPos = [pos.coords.latitude, pos.coords.longitude];
                 courierMarker.setLatLng(curPos);
                 map.panTo(curPos);
+                syncArrivalButton();
                 sendKurirStatus('dikirim', false);
             },
             (err) => {
@@ -267,6 +303,7 @@
         curPos = steps[0];
         courierMarker.setLatLng(curPos);
         passedRoadLine.setLatLngs([steps[0]]);
+        syncArrivalButton();
         sendKurirStatus('dikirim', false, 'Kurir berangkat dari toko');
 
         simTimer = setInterval(() => {
@@ -275,16 +312,18 @@
                 curPos = DEST;
                 courierMarker.setLatLng(DEST);
                 passedRoadLine.setLatLngs(roadPoints);
+                syncArrivalButton();
                 clearInterval(simTimer);
                 simTimer = null;
                 btn.innerHTML = '<i class="fa-solid fa-play"></i> Simulasi Demo';
                 btn.classList.replace('bg-danger', 'bg-warning');
-                sendKurirStatus('selesai', true, 'Pesanan telah tiba di tujuan');
+                sendKurirStatus('dikirim', true, 'Kurir telah tiba di lokasi pemesan');
             } else {
                 curPos = steps[idx];
                 courierMarker.setLatLng(curPos);
                 passedRoadLine.setLatLngs(steps.slice(0, idx + 1));
                 map.panTo(curPos, { animate: true });
+                syncArrivalButton();
                 const remainMins = roadDurationS > 0
                     ? Math.max(1, Math.ceil((roadDurationS * ((steps.length - 1 - idx) / (steps.length - 1))) / 60))
                     : Math.max(1, steps.length - idx);

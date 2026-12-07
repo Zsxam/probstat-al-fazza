@@ -80,6 +80,24 @@ class DashboardController extends Controller
             ->where('courier_id', $user->id)
             ->firstOrFail();
 
+        if (($validated['order_status'] ?? null) === 'selesai') {
+            $destLat = (float) ($transaction->destination_lat ?? -6.9398000);
+            $destLng = (float) ($transaction->destination_lng ?? 107.7252000);
+            $distMeters = app(CheckoutService::class)->calculateHaversineKm(
+                (float) $validated['courier_lat'],
+                (float) $validated['courier_lng'],
+                $destLat,
+                $destLng
+            ) * 1000;
+
+            if ($distMeters > 10) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Posisi GPS kurir belum berada di titik lokasi pemesan.',
+                ], 422);
+            }
+        }
+
         $oldStatus = $transaction->order_status;
 
         $updateData = [
@@ -141,6 +159,58 @@ class DashboardController extends Controller
             'order_status' => $transaction->order_status,
             'updated_at' => $transaction->courier_updated_at->format('H:i:s'),
         ]);
+    }
+
+    public function completeDelivery($id)
+    {
+        $user = Auth::user();
+        $transaction = Transaction::where('id', $id)
+            ->where('courier_id', $user->id)
+            ->firstOrFail();
+
+        $destLat = (float) ($transaction->destination_lat ?? -6.9398000);
+        $destLng = (float) ($transaction->destination_lng ?? 107.7252000);
+        $hasArrived = false;
+        if ($transaction->courier_lat !== null && $transaction->courier_lng !== null) {
+            $distMeters = app(CheckoutService::class)->calculateHaversineKm(
+                (float) $transaction->courier_lat,
+                (float) $transaction->courier_lng,
+                $destLat,
+                $destLng
+            ) * 1000;
+            $hasArrived = $distMeters <= 10;
+        }
+
+        if (!$hasArrived) {
+            return redirect()->route('kurir.delivery.show', $transaction->id)
+                ->with('error', 'Posisi GPS kurir harus tiba di titik lokasi pemesan terlebih dahulu.');
+        }
+
+        if ($transaction->order_status !== 'selesai') {
+            $transaction->update([
+                'order_status' => 'selesai',
+                'courier_name' => $user->name,
+                'courier_phone' => $user->phone ?? '081221315946',
+                'courier_updated_at' => now(),
+            ]);
+
+            OrderStatusLog::create([
+                'transaction_id' => $transaction->id,
+                'status' => 'selesai',
+                'title' => 'Pesanan Telah Diterima Pelanggan',
+                'description' => "Pesanan telah diserahkan oleh kurir {$user->name}. Terima kasih!",
+            ]);
+
+            if ($transaction->customer_email) {
+                try {
+                    \Illuminate\Support\Facades\Mail::to($transaction->customer_email)->send(new \App\Mail\OrderStatusUpdated($transaction));
+                } catch (\Exception $e) {
+                    \Illuminate\Support\Facades\Log::error('Gagal kirim email selesai kurir: ' . $e->getMessage());
+                }
+            }
+        }
+
+        return redirect()->route('kurir.dashboard')->with('success', "Pengantaran {$transaction->invoice_number} berhasil dikonfirmasi selesai!");
     }
 }
 

@@ -182,7 +182,7 @@ class TrackingController extends Controller
             'delivery_date' => $tx->delivery_date ? Carbon::parse($tx->delivery_date)->translatedFormat('d F Y') : null,
             'delivery_address' => $tx->delivery_address,
             'estimated_arrival' => $tx->estimated_arrival,
-            'customer_name' => $this->maskName($tx->customer_name),
+            'customer_name' => trim((string) $tx->customer_name) !== '' ? $tx->customer_name : 'Pelanggan',
             'total_amount' => $tx->total_amount,
             'custom_details' => $tx->custom_details,
             'created_at' => $tx->created_at ? $tx->created_at->translatedFormat('d M Y, H:i') : '-',

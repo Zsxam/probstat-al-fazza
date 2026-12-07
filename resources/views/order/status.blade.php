@@ -55,6 +55,17 @@
             transform-origin: top center;
             animation: alfazzaHeaderBellWiggle 1.5s ease-in-out infinite;
         }
+        @keyframes alfazzaStepWiggle {
+            0%, 55%, 100% { transform: scale(1.06) rotate(0deg); }
+            10% { transform: scale(1.16) rotate(-11deg); }
+            20% { transform: scale(1.16) rotate(11deg); }
+            30% { transform: scale(1.13) rotate(-8deg); }
+            40% { transform: scale(1.10) rotate(6deg); }
+            48% { transform: scale(1.08) rotate(-3deg); }
+        }
+        .alfazza-step-wiggle {
+            animation: alfazzaStepWiggle 1.5s ease-in-out infinite;
+        }
     </style>
     @if($transaksi->snap_token && $transaksi->payment_status === 'pending' && $transaksi->order_status !== 'ditolak')
         <script type="text/javascript"
@@ -256,7 +267,7 @@
                                                         : 'text-text-light font-medium'));
                                         @endphp
                                         <div class="flex flex-col items-center">
-                                            <span class="w-6 h-6 rounded-full inline-flex items-center justify-center text-[10px] transition-all {{ $activeColorBg }}">
+                                            <span class="w-6 h-6 rounded-full inline-flex items-center justify-center text-[10px] transition-all {{ $activeColorBg }} {{ ($isCurrent && in_array($sKey, ['diproses', 'siap_disajikan'], true)) ? 'alfazza-step-wiggle' : '' }}">
                                                 @if($showCheck)
                                                     <i class="fa-solid fa-check"></i>
                                                 @elseif($isCurrent)
@@ -322,7 +333,7 @@
                                             $dText = $key === 'selesai' && $dCurrent ? 'text-success font-extrabold' : ($dCurrent ? 'text-[#4a3728] font-extrabold' : ($dCompleted ? 'text-[#4a3728] font-semibold' : 'text-text-light font-medium'));
                                         @endphp
                                         <div class="flex flex-col items-center">
-                                            <span class="w-6 h-6 rounded-full inline-flex items-center justify-center text-[10px] transition-all {{ $dCircle }}">
+                                            <span class="w-6 h-6 rounded-full inline-flex items-center justify-center text-[10px] transition-all {{ $dCircle }} {{ ($dCurrent && in_array($key, ['diproses', 'siap_disajikan'], true)) ? 'alfazza-step-wiggle' : '' }}">
                                                 @if($dCompleted || ($dCurrent && $key === 'selesai'))
                                                     <i class="fa-solid fa-check"></i>
                                                 @elseif($dCurrent)

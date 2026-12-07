@@ -40,10 +40,78 @@ class OrderController extends Controller
             });
         }
 
-        $pesanan = $query->orderBy('created_at', 'desc')->paginate(10)->withQueryString();
+        $pesanan = $query
+            ->orderByRaw("CASE WHEN order_status IN ('selesai', 'ditolak') THEN 1 ELSE 0 END ASC")
+            ->orderBy('created_at', 'desc')
+            ->orderBy('id', 'desc')
+            ->paginate(10)
+            ->withQueryString();
         $activeCouriers = User::where('role', 'kurir')->where('is_active', true)->orderBy('name')->get();
 
         return view('admin.pesanan.index', compact('pesanan', 'activeCouriers'));
+    }
+
+    /**
+     * Endpoint polling ringan (2 detik) untuk notifikasi pesanan masuk di panel Admin.
+     */
+    public function checkNew(CheckoutService $checkoutService)
+    {
+        // Sinkronisasi cepat maksimal 3 pesanan online/custom pending terbaru ke Midtrans (throttled 3 detik per transaksi)
+        $pendingOnline = Transaction::whereIn('order_type', ['online', 'custom-order'])
+            ->where('payment_status', 'pending')
+            ->whereNotNull('snap_token')
+            ->latest('id')
+            ->take(3)
+            ->get();
+
+        foreach ($pendingOnline as $pendingTx) {
+            $cacheKey = 'admin_midtrans_sync_' . $pendingTx->id;
+            if (\Illuminate\Support\Facades\Cache::add($cacheKey, true, now()->addSeconds(3))) {
+                $checkoutService->syncMidtransStatus($pendingTx);
+            }
+        }
+
+        $newOrders = Transaction::with(['details.product' => function ($q) {
+            $q->withTrashed();
+        }])
+            ->whereIn('order_type', ['online', 'custom-order'])
+            ->where('payment_status', 'success')
+            ->where('order_status', 'baru')
+            ->orderBy('id', 'asc')
+            ->get();
+
+        $orders = $newOrders->map(function (Transaction $tx) {
+            if ($tx->order_type === 'custom-order') {
+                $itemsSummary = 'Custom Cake' . ($tx->custom_details ? ' — ' . \Illuminate\Support\Str::limit($tx->custom_details, 45) : '');
+                $typeLabel = 'Custom Cake';
+            } else {
+                $itemsSummary = $tx->details
+                    ->take(3)
+                    ->map(fn ($d) => $d->qty . 'x ' . ($d->product->nama ?? 'Produk'))
+                    ->implode(', ');
+                if ($tx->details->count() > 3) {
+                    $itemsSummary .= ' (+' . ($tx->details->count() - 3) . ' lainnya)';
+                }
+                $typeLabel = $tx->is_sameday ? 'Online • Same-Day' : 'Online';
+            }
+
+            return [
+                'id' => $tx->id,
+                'invoice_number' => $tx->invoice_number,
+                'customer_name' => $tx->customer_name ?: 'Pelanggan',
+                'type_label' => $typeLabel,
+                'total_formatted' => 'Rp ' . number_format($tx->total_amount, 0, ',', '.'),
+                'items_summary' => $itemsSummary,
+                'created_time' => $tx->created_at ? $tx->created_at->translatedFormat('d M Y, H:i') : '-',
+                'time_short' => $tx->created_at ? $tx->created_at->format('H:i') : '-',
+                'url' => route('admin.pesanan.index', ['search' => $tx->invoice_number]),
+            ];
+        })->values();
+
+        return response()->json([
+            'pending_count' => $newOrders->count(),
+            'orders' => $orders,
+        ]);
     }
 
     /**
@@ -125,6 +193,13 @@ class OrderController extends Controller
         $transaction = Transaction::findOrFail($id);
         $newStatus = $request->order_status;
 
+        $isCourierDelivery = in_array($transaction->order_type, ['online', 'custom-order'], true)
+            && ($transaction->shipping_method ?? 'kurir_toko') === 'kurir_toko';
+
+        if ($isCourierDelivery && $newStatus === 'selesai') {
+            return redirect()->route('admin.pesanan.index')->with('error', 'Konfirmasi pesanan selesai hanya dapat dilakukan oleh kurir yang bertugas.');
+        }
+
         $updateData = [
             'order_status' => $newStatus,
         ];
@@ -191,15 +266,11 @@ class OrderController extends Controller
     }
 
     /**
-     * Update posisi GPS Kurir secara real-time (via GPS HP, klik peta, atau simulasi demo)
+     * Update info pengiriman dari Panel Admin (tanpa mengizinkan perubahan koordinat kurir maupun pemesan)
      */
     public function updateCourierLocation(Request $request, $id)
     {
         $validated = $request->validate([
-            'courier_lat' => 'required|numeric|between:-90,90',
-            'courier_lng' => 'required|numeric|between:-180,180',
-            'destination_lat' => 'nullable|numeric|between:-90,90',
-            'destination_lng' => 'nullable|numeric|between:-180,180',
             'courier_name' => 'nullable|string|max:100',
             'courier_phone' => 'nullable|string|max:25',
             'estimated_arrival' => 'nullable|string|max:100',
@@ -210,11 +281,17 @@ class OrderController extends Controller
         $transaction = Transaction::findOrFail($id);
         $oldStatus = $transaction->order_status;
 
-        $updateData = [
-            'courier_lat' => $validated['courier_lat'],
-            'courier_lng' => $validated['courier_lng'],
-            'courier_updated_at' => now(),
-        ];
+        $isCourierDelivery = in_array($transaction->order_type, ['online', 'custom-order'], true)
+            && ($transaction->shipping_method ?? 'kurir_toko') === 'kurir_toko';
+
+        if ($isCourierDelivery && ($validated['order_status'] ?? null) === 'selesai' && $oldStatus !== 'selesai') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Konfirmasi pesanan selesai hanya dapat dilakukan oleh kurir yang bertugas.',
+            ], 422);
+        }
+
+        $updateData = [];
 
         if (!empty($validated['courier_name'])) {
             $updateData['courier_name'] = $validated['courier_name'];
@@ -230,16 +307,18 @@ class OrderController extends Controller
             $updateData['estimated_arrival'] = $validated['estimated_arrival'];
         }
 
-        if (isset($validated['destination_lat']) && isset($validated['destination_lng'])) {
-            $updateData['destination_lat'] = $validated['destination_lat'];
-            $updateData['destination_lng'] = $validated['destination_lng'];
-        }
-
         if (!empty($validated['order_status'])) {
             $updateData['order_status'] = $validated['order_status'];
+            if ($validated['order_status'] === 'dikirim' && ($transaction->courier_lat === null || $transaction->courier_lng === null)) {
+                $updateData['courier_lat'] = CheckoutService::STORE_LAT;
+                $updateData['courier_lng'] = CheckoutService::STORE_LNG;
+                $updateData['courier_updated_at'] = now();
+            }
         }
 
-        $transaction->update($updateData);
+        if (!empty($updateData)) {
+            $transaction->update($updateData);
+        }
 
         if (!empty($validated['order_status']) && $validated['order_status'] !== $oldStatus) {
             [$title, $description] = $this->statusLogText($transaction, $validated['order_status']);
@@ -263,11 +342,11 @@ class OrderController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => 'Lokasi kurir berhasil diperbarui.',
-            'courier_lat' => (float) $transaction->courier_lat,
-            'courier_lng' => (float) $transaction->courier_lng,
+            'message' => 'Data pengiriman berhasil diperbarui.',
+            'courier_lat' => $transaction->courier_lat !== null ? (float) $transaction->courier_lat : null,
+            'courier_lng' => $transaction->courier_lng !== null ? (float) $transaction->courier_lng : null,
             'order_status' => $transaction->order_status,
-            'updated_at' => $transaction->courier_updated_at->format('H:i:s'),
+            'updated_at' => ($transaction->courier_updated_at ?? now())->format('H:i:s'),
         ]);
     }
 

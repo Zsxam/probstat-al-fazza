@@ -32,23 +32,18 @@
     <div class="bg-white rounded-xl shadow-sm overflow-hidden border border-border-cream">
         <div class="bg-dark-brown text-white p-4 flex flex-wrap justify-between items-center gap-3">
             <div class="font-bold text-sm flex items-center gap-2">
-                <i class="fa-solid fa-motorcycle text-yellow-400"></i> Klik Peta untuk Pindah Kurir / Jalankan Simulasi Demo
+                <i class="fa-solid fa-motorcycle text-yellow-400"></i> Pemantauan Posisi Kurir &amp; Tujuan Pelanggan (Read-Only)
             </div>
-            <div class="flex flex-wrap gap-2">
-                <button type="button" id="btn-start-gps" onclick="toggleRealGps()" class="bg-blue-600 hover:bg-blue-700 text-white border-none py-1.5 px-3 rounded-lg text-xs font-bold cursor-pointer transition inline-flex items-center gap-1.5">
-                    <i class="fa-solid fa-satellite-dish"></i> GPS HP Asli
-                </button>
-                <button type="button" id="btn-simulate" onclick="toggleSimulation()" class="bg-warning hover:bg-orange-600 text-white border-none py-1.5 px-3 rounded-lg text-xs font-bold cursor-pointer transition inline-flex items-center gap-1.5">
-                    <i class="fa-solid fa-play"></i> Simulasi Kurir (Demo)
-                </button>
-            </div>
+            <span class="inline-flex items-center gap-1.5 bg-white/15 px-3 py-1 rounded-full text-xs font-bold">
+                <span class="w-2 h-2 rounded-full bg-green-400 animate-pulse"></span> Live Sync 5 Detik
+            </span>
         </div>
 
         <div id="courier-admin-map" class="w-full h-[420px] z-10"></div>
 
         <div class="p-4 bg-bg-light border-t border-border-light flex flex-wrap justify-between items-center gap-2 text-xs text-text-muted">
-            <span><i class="fa-solid fa-store text-dark-brown"></i> Toko Al-Fazza &nbsp;|&nbsp; <i class="fa-solid fa-motorcycle text-orange-600"></i> Posisi Kurir (Bisa digeser/klik) &nbsp;|&nbsp; <i class="fa-solid fa-house text-danger"></i> Tujuan (Bisa digeser)</span>
-            <span id="gps-status-text" class="font-bold text-primary-brown">Siap mengirim koordinat</span>
+            <span><i class="fa-solid fa-store text-dark-brown"></i> Toko Al-Fazza &nbsp;|&nbsp; <i class="fa-solid fa-motorcycle text-orange-600"></i> Posisi Kurir &nbsp;|&nbsp; <i class="fa-solid fa-house text-danger"></i> Lokasi Pemesan</span>
+            <span id="gps-status-text" class="font-bold text-primary-brown">Memantau koordinat kurir</span>
         </div>
     </div>
 
@@ -60,12 +55,19 @@
 
         <div>
             <label class="block text-xs font-bold text-text-muted mb-1">Status Pengiriman</label>
-            <select id="ctrl-status" class="form-input text-sm">
-                <option value="baru" {{ $transaction->order_status === 'baru' ? 'selected' : '' }}>Pesanan Baru</option>
-                <option value="diproses" {{ $transaction->order_status === 'diproses' ? 'selected' : '' }}>Sedang Diproses</option>
-                <option value="dikirim" {{ $transaction->order_status === 'dikirim' ? 'selected' : '' }}>Sedang Diantar Kurir (Aktifkan Map)</option>
-                <option value="selesai" {{ $transaction->order_status === 'selesai' ? 'selected' : '' }}>Selesai / Telah Tiba</option>
-            </select>
+            @if($transaction->order_status === 'selesai')
+                <input type="hidden" id="ctrl-status" value="selesai">
+                <div class="p-2.5 rounded-lg bg-green-50 border border-green-200 text-success text-xs font-bold">
+                    <i class="fa-solid fa-circle-check"></i> Selesai (Dikonfirmasi Kurir)
+                </div>
+            @else
+                <select id="ctrl-status" class="form-input text-sm">
+                    <option value="baru" {{ $transaction->order_status === 'baru' ? 'selected' : '' }}>Pesanan Baru</option>
+                    <option value="diproses" {{ $transaction->order_status === 'diproses' ? 'selected' : '' }}>Sedang Diproses</option>
+                    <option value="dikirim" {{ $transaction->order_status === 'dikirim' ? 'selected' : '' }}>Sedang Diantar Kurir (Aktifkan Map)</option>
+                </select>
+                <p class="m-0 mt-1 text-[11px] text-text-light">Konfirmasi <strong>Selesai</strong> dilakukan langsung oleh kurir yang bertugas.</p>
+            @endif
         </div>
 
         <div>
@@ -226,49 +228,41 @@
 
         L.marker(STORE, { icon: storeIcon }).addTo(adminMap).bindPopup('<strong>Al-Fazza Bakery (Titik Awal)</strong>');
 
-        destMarker = L.marker(destPos, { icon: destIcon, draggable: true }).addTo(adminMap).bindPopup('<strong>Tujuan Pelanggan</strong> (Geser untuk ubah)');
-        destMarker.on('dragend', async () => {
-            const p = destMarker.getLatLng();
-            destPos = [p.lat, p.lng];
-            await refreshRoadPath();
-            pushLocationUpdate(false);
-        });
-
-        courierMarker = L.marker(courierPos, { icon: courierIcon, draggable: true }).addTo(adminMap).bindPopup('<strong>Kurir Pengantar</strong>');
-        courierMarker.on('dragend', () => {
-            const p = courierMarker.getLatLng();
-            setCourierCoords(p.lat, p.lng, true);
-        });
+        destMarker = L.marker(destPos, { icon: destIcon, draggable: false }).addTo(adminMap).bindPopup('<strong>Lokasi Pemesan</strong>');
+        courierMarker = L.marker(courierPos, { icon: courierIcon, draggable: false }).addTo(adminMap).bindPopup('<strong>Kurir Pengantar</strong>');
 
         remainingRoadLine = L.polyline([], { color: '#ef6c00', weight: 5, opacity: 0.9 }).addTo(adminMap);
 
         await refreshRoadPath();
 
-        adminMap.on('click', (e) => {
-            setCourierCoords(e.latlng.lat, e.latlng.lng, true);
-        });
+        // Sinkronisasi otomatis posisi kurir dari server setiap 5 detik (tanpa mengizinkan admin menggeser pin)
+        const trackStatusUrl = @json(route('api.tracking.status', ['invoice' => $transaction->invoice_number]));
+        setInterval(async () => {
+            try {
+                const res = await fetch(trackStatusUrl, { headers: { 'Accept': 'application/json' } });
+                if (!res.ok) return;
+                const live = await res.json();
+                if (live?.courier?.lat != null && live?.courier?.lng != null) {
+                    courierPos = [Number(live.courier.lat), Number(live.courier.lng)];
+                    courierMarker.setLatLng(courierPos);
+                    const latEl = document.getElementById('ctrl-lat');
+                    const lngEl = document.getElementById('ctrl-lng');
+                    if (latEl) latEl.value = courierPos[0].toFixed(7);
+                    if (lngEl) lngEl.value = courierPos[1].toFixed(7);
+                }
+                const statusEl = document.getElementById('gps-status-text');
+                if (statusEl && live?.courier?.updated_at) {
+                    statusEl.textContent = 'Posisi kurir diperbarui pukul ' + live.courier.updated_at;
+                }
+            } catch (_) {}
+        }, 5000);
     });
-
-    function setCourierCoords(lat, lng, shouldPush = false, passedPoints = null) {
-        courierPos = [lat, lng];
-        courierMarker.setLatLng(courierPos);
-        document.getElementById('ctrl-lat').value = lat.toFixed(7);
-        document.getElementById('ctrl-lng').value = lng.toFixed(7);
-        if (passedPoints && remainingRoadLine) {
-            remainingRoadLine.setLatLngs(passedPoints);
-        }
-        if (shouldPush) pushLocationUpdate(false);
-    }
 
     async function pushLocationUpdate(showAlert = false) {
         const statusEl = document.getElementById('gps-status-text');
-        if (statusEl) statusEl.textContent = 'Mengirim lokasi...';
+        if (statusEl) statusEl.textContent = 'Menyimpan pembaruan...';
 
         const payload = {
-            courier_lat: parseFloat(document.getElementById('ctrl-lat').value),
-            courier_lng: parseFloat(document.getElementById('ctrl-lng').value),
-            destination_lat: destPos[0],
-            destination_lng: destPos[1],
             courier_name: document.getElementById('ctrl-courier-name').value,
             courier_phone: document.getElementById('ctrl-courier-phone').value,
             estimated_arrival: document.getElementById('ctrl-eta').value,
@@ -288,102 +282,18 @@
             });
             const data = await res.json();
             if (res.ok && data.success) {
-                if (statusEl) statusEl.textContent = 'Terkirim pada ' + data.updated_at;
+                if (statusEl) statusEl.textContent = 'Tersimpan pada ' + data.updated_at;
                 document.getElementById('ctrl-note').value = '';
                 if (showAlert) {
-                    Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'Lokasi & status berhasil diperbarui!', showConfirmButton: false, timer: 2000 });
+                    Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'Data pengiriman berhasil diperbarui!', showConfirmButton: false, timer: 2000 });
                 }
             } else {
-                if (statusEl) statusEl.textContent = 'Gagal menyimpan!';
+                if (statusEl) statusEl.textContent = data.message || 'Gagal menyimpan!';
             }
         } catch (err) {
             console.error(err);
             if (statusEl) statusEl.textContent = 'Error koneksi';
         }
-    }
-
-    async function toggleSimulation() {
-        const btn = document.getElementById('btn-simulate');
-        if (simTimer) {
-            clearInterval(simTimer);
-            simTimer = null;
-            btn.innerHTML = '<i class="fa-solid fa-play"></i> Simulasi Kurir (Demo)';
-            btn.classList.remove('bg-danger');
-            btn.classList.add('bg-warning');
-            return;
-        }
-
-        if (roadRoutePoints.length < 2) {
-            await refreshRoadPath();
-        }
-
-        const simSteps = sampleRoutePoints(roadRoutePoints, 18);
-        const totalSteps = simSteps.length - 1;
-        let step = 0;
-
-        document.getElementById('ctrl-status').value = 'dikirim';
-        setCourierCoords(simSteps[0][0], simSteps[0][1], false, [simSteps[0]]);
-
-        btn.innerHTML = '<i class="fa-solid fa-stop"></i> Hentikan Simulasi';
-        btn.classList.remove('bg-warning');
-        btn.classList.add('bg-danger');
-
-        pushLocationUpdate(false);
-
-        simTimer = setInterval(() => {
-            step++;
-            const currentPoint = simSteps[Math.min(step, totalSteps)];
-            const travelled = simSteps.slice(0, Math.min(step, totalSteps) + 1);
-
-            if (step >= totalSteps) {
-                document.getElementById('ctrl-status').value = 'selesai';
-                document.getElementById('ctrl-eta').value = 'Telah tiba di tujuan';
-                setCourierCoords(destPos[0], destPos[1], true, roadRoutePoints);
-                clearInterval(simTimer);
-                simTimer = null;
-                btn.innerHTML = '<i class="fa-solid fa-play"></i> Simulasi Kurir (Demo)';
-                btn.classList.remove('bg-danger');
-                btn.classList.add('bg-warning');
-                Swal.fire({ icon: 'success', title: 'Simulasi Selesai!', text: 'Kurir menyusuri jalanan hingga tiba di lokasi pelanggan dan status berubah menjadi SELESAI.' });
-            } else {
-                const ratioRemain = (totalSteps - step) / totalSteps;
-                const estMins = roadTotalDurationS > 0
-                    ? Math.max(1, Math.ceil((roadTotalDurationS * ratioRemain) / 60))
-                    : Math.max(1, Math.round((totalSteps - step) * 1.2));
-                document.getElementById('ctrl-eta').value = `Same-Day (Estimasi tiba ~${estMins} menit)`;
-                setCourierCoords(currentPoint[0], currentPoint[1], true, travelled);
-                adminMap.panTo(currentPoint, { animate: true });
-            }
-        }, 2000);
-    }
-
-    function toggleRealGps() {
-        const btn = document.getElementById('btn-start-gps');
-        if (gpsWatchId !== null) {
-            navigator.geolocation.clearWatch(gpsWatchId);
-            gpsWatchId = null;
-            btn.innerHTML = '<i class="fa-solid fa-satellite-dish"></i> GPS HP Asli';
-            return;
-        }
-        if (!navigator.geolocation) {
-            Swal.fire({ icon: 'warning', text: 'Browser ini tidak mendukung Geolocation GPS.' });
-            return;
-        }
-        document.getElementById('ctrl-status').value = 'dikirim';
-        btn.innerHTML = '<i class="fa-solid fa-stop"></i> Stop GPS';
-        gpsWatchId = navigator.geolocation.watchPosition(
-            (pos) => {
-                setCourierCoords(pos.coords.latitude, pos.coords.longitude, true);
-                adminMap.panTo([pos.coords.latitude, pos.coords.longitude]);
-            },
-            (err) => {
-                Swal.fire({ icon: 'error', text: 'Gagal membaca GPS: ' + err.message });
-                navigator.geolocation.clearWatch(gpsWatchId);
-                gpsWatchId = null;
-                btn.innerHTML = '<i class="fa-solid fa-satellite-dish"></i> GPS HP Asli';
-            },
-            { enableHighAccuracy: true, maximumAge: 5000 }
-        );
     }
 </script>
 @endsection

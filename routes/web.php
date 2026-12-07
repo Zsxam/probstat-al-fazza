@@ -77,6 +77,7 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
     Route::delete('/admin/kurir/{id}', [AdminCourierController::class, 'destroy'])->name('admin.kurir.destroy');
 
     // Pesanan & Panel Kurir Live Tracking + Assign Kurir & Resi Ekspedisi
+    Route::get('/admin/pesanan/check-new', [OrderController::class, 'checkNew'])->name('admin.pesanan.checkNew');
     Route::get('/admin/pesanan', [OrderController::class, 'pesananIndex'])->name('admin.pesanan.index');
     Route::put('/admin/pesanan/{id}/status', [OrderController::class, 'pesananUpdateStatus'])->name('admin.pesanan.updateStatus');
     Route::put('/admin/pesanan/{id}/assign-courier', [OrderController::class, 'assignCourier'])->name('admin.pesanan.assignCourier');
@@ -91,6 +92,7 @@ Route::middleware(['auth', 'role:kurir'])->prefix('kurir')->name('kurir.')->grou
     Route::get('/dashboard', [KurirDashboardController::class, 'index'])->name('dashboard');
     Route::get('/antar/{id}', [KurirDashboardController::class, 'showDelivery'])->name('delivery.show');
     Route::post('/antar/{id}/lokasi', [KurirDashboardController::class, 'updateLocation'])->name('delivery.location');
+    Route::post('/antar/{id}/selesai', [KurirDashboardController::class, 'completeDelivery'])->name('delivery.complete');
 });
 
 // RUTE KHUSUS KASIR (wajib login + role kasir)

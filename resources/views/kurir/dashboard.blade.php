@@ -51,9 +51,33 @@
                         </div>
                     </div>
 
-                    <a href="{{ route('kurir.delivery.show', $order->id) }}" class="w-full sm:w-auto text-center bg-btn-navy hover:bg-btn-navy-hover text-white px-4 py-2.5 rounded-xl font-bold text-sm transition inline-flex items-center justify-center gap-2">
-                        <i class="fa-solid fa-map-location-dot"></i> {{ $order->order_status === 'dikirim' ? 'Lanjutkan GPS Live' : 'Mulai Antar' }}
-                    </a>
+                    @php
+                        $destLat = $order->destination_lat ?? -6.9398000;
+                        $destLng = $order->destination_lng ?? 107.7252000;
+                        $hasArrivedAtDest = false;
+                        if ($order->courier_lat !== null && $order->courier_lng !== null) {
+                            $distKm = app(\App\Services\CheckoutService::class)->calculateHaversineKm(
+                                (float) $order->courier_lat,
+                                (float) $order->courier_lng,
+                                (float) $destLat,
+                                (float) $destLng
+                            );
+                            $hasArrivedAtDest = ($distKm * 1000) <= 10;
+                        }
+                    @endphp
+                    <div class="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+                        <a href="{{ route('kurir.delivery.show', $order->id) }}" class="w-full sm:w-auto text-center bg-btn-navy hover:bg-btn-navy-hover text-white px-4 py-2.5 rounded-xl font-bold text-sm transition inline-flex items-center justify-center gap-2 no-underline">
+                            <i class="fa-solid fa-map-location-dot"></i> {{ $order->order_status === 'dikirim' ? 'Lanjutkan GPS Live' : 'Mulai Antar' }}
+                        </a>
+                        @if($order->order_status === 'dikirim' && $hasArrivedAtDest)
+                            <form action="{{ route('kurir.delivery.complete', $order->id) }}" method="POST" onsubmit="return confirm('Konfirmasi bahwa pesanan {{ $order->invoice_number }} telah diterima pelanggan?')" class="w-full sm:w-auto">
+                                @csrf
+                                <button type="submit" class="w-full bg-success hover:bg-green-700 text-white border-none px-4 py-2.5 rounded-xl font-bold text-sm cursor-pointer transition inline-flex items-center justify-center gap-2">
+                                    <i class="fa-solid fa-circle-check"></i> Pesanan Selesai
+                                </button>
+                            </form>
+                        @endif
+                    </div>
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">

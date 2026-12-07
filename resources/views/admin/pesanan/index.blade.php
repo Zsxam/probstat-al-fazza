@@ -158,39 +158,54 @@
                     </td>
 
                     <!-- Kolom 4: Badge Status -->
-                    <td class="py-3 px-4 border-b border-border-light align-middle">
+                    <td class="py-3 px-4 border-b border-border-light align-middle whitespace-nowrap">
                         @if($p->order_status == 'baru')
-                            <span class="bg-red-500 text-white py-1 px-2 rounded text-xs">Pesanan Baru</span>
+                            <span class="inline-block whitespace-nowrap font-semibold bg-red-500 text-white py-1 px-2.5 rounded text-xs">Pesanan Baru</span>
                         @elseif($p->order_status == 'dikonfirmasi')
-                            <span class="bg-sky-600 text-white py-1 px-2 rounded text-xs">Dikonfirmasi</span>
+                            <span class="inline-block whitespace-nowrap font-semibold bg-sky-600 text-white py-1 px-2.5 rounded text-xs">Dikonfirmasi</span>
                         @elseif($p->order_status == 'diproses')
-                            <span class="bg-warning text-white py-1 px-2 rounded text-xs">Diproses/Dibuat</span>
+                            <span class="inline-block whitespace-nowrap font-semibold bg-warning text-white py-1 px-2.5 rounded text-xs">Diproses/Dibuat</span>
                         @elseif($p->order_status == 'siap_disajikan')
-                            <span class="bg-indigo-600 text-white py-1 px-2 rounded text-xs">Siap Disajikan</span>
+                            <span class="inline-block whitespace-nowrap font-semibold bg-indigo-600 text-white py-1 px-2.5 rounded text-xs">Siap Disajikan</span>
                         @elseif($p->order_status == 'dikirim')
-                            <span class="bg-blue-500 text-white py-1 px-2 rounded text-xs">Sedang Dikirim</span>
+                            <span class="inline-block whitespace-nowrap font-semibold bg-blue-500 text-white py-1 px-2.5 rounded text-xs">Sedang Dikirim</span>
                         @elseif($p->order_status == 'ditolak')
-                            <span class="bg-gray-700 text-white py-1 px-2 rounded text-xs">Ditolak</span>
+                            <span class="inline-block whitespace-nowrap font-semibold bg-gray-700 text-white py-1 px-2.5 rounded text-xs">Ditolak</span>
                         @else
-                            <span class="bg-success text-white py-1 px-2 rounded text-xs">Selesai</span>
+                            <span class="inline-block whitespace-nowrap font-semibold bg-success text-white py-1 px-2.5 rounded text-xs">Selesai</span>
                         @endif
                     </td>
 
                     <!-- Kolom 5: Form Ubah Status & Penugasan Pengiriman -->
                     <td class="align-top min-w-[200px] py-3 px-4 border-b border-border-light align-middle">
-                        <form action="{{ route('admin.pesanan.updateStatus', $p->id) }}" method="POST">
-                            @csrf
-                            @method('PUT')
-                            <select name="order_status" onchange="confirmStatusChange(this)" class="p-1.5 rounded w-full border border-border-medium text-xs lg:text-sm">
-                                <option value="baru" {{ $p->order_status == 'baru' ? 'selected' : '' }}>Baru</option>
-                                <option value="diproses" {{ $p->order_status == 'diproses' ? 'selected' : '' }}>Diproses</option>
-                                <option value="dikirim" {{ $p->order_status == 'dikirim' ? 'selected' : '' }}>Dikirim</option>
-                                <option value="selesai" {{ $p->order_status == 'selesai' ? 'selected' : '' }}>Selesai</option>
-                            </select>
-                        </form>
+                        @php
+                            $shipMethodAction = $p->shipping_method ?? 'kurir_toko';
+                            $isCourierDelivery = in_array($p->order_type, ['online', 'custom-order'], true) && $shipMethodAction === 'kurir_toko';
+                        @endphp
+                        @if($p->order_status === 'selesai')
+                            <div class="text-xs font-bold text-success bg-green-50 border border-green-200 rounded-lg p-2 text-center">
+                                <i class="fa-solid fa-circle-check"></i> Pesanan Selesai
+                            </div>
+                        @elseif($isCourierDelivery && $p->order_status === 'dikirim')
+                            <div class="text-xs font-bold text-blue-800 bg-blue-50 border border-blue-200 rounded-lg p-2 text-center">
+                                <i class="fa-solid fa-motorcycle"></i> Menunggu Konfirmasi Kurir
+                            </div>
+                        @else
+                            <form action="{{ route('admin.pesanan.updateStatus', $p->id) }}" method="POST">
+                                @csrf
+                                @method('PUT')
+                                <select name="order_status" onchange="confirmStatusChange(this)" class="p-1.5 rounded w-full border border-border-medium text-xs lg:text-sm">
+                                    <option value="baru" {{ $p->order_status == 'baru' ? 'selected' : '' }}>Baru</option>
+                                    <option value="diproses" {{ $p->order_status == 'diproses' ? 'selected' : '' }}>Diproses</option>
+                                    <option value="dikirim" {{ $p->order_status == 'dikirim' ? 'selected' : '' }}>Dikirim</option>
+                                    @if(!$isCourierDelivery)
+                                        <option value="selesai" {{ $p->order_status == 'selesai' ? 'selected' : '' }}>Selesai</option>
+                                    @endif
+                                </select>
+                            </form>
+                        @endif
 
                         @if(in_array($p->order_type, ['online', 'custom-order']))
-                            @php $shipMethodAction = $p->shipping_method ?? 'kurir_toko'; @endphp
 
                             @if($shipMethodAction === 'ekspedisi')
                                 <!-- Form Input Nomor Resi Ekspedisi -->
@@ -213,26 +228,34 @@
                                     <i class="fa-solid fa-store"></i> Ambil Langsung di Toko
                                 </div>
                             @else
-                                <!-- Form Tugaskan Kurir Internal -->
-                                @if(isset($activeCouriers) && $activeCouriers->count() > 0)
-                                    <form action="{{ route('admin.pesanan.assignCourier', $p->id) }}" method="POST" class="mt-2 p-2 bg-amber-50 border border-amber-200 rounded-lg space-y-1.5">
-                                        @csrf
-                                        @method('PUT')
-                                        <div class="text-[11px] font-bold text-dark-brown"><i class="fa-solid fa-motorcycle"></i> Tugaskan Kurir</div>
-                                        <select name="courier_id" required class="w-full p-1 text-xs border border-border-medium rounded bg-white">
-                                            <option value="">-- Pilih Kurir --</option>
-                                            @foreach($activeCouriers as $kurir)
-                                                <option value="{{ $kurir->id }}" {{ $p->courier_id == $kurir->id ? 'selected' : '' }}>{{ $kurir->name }}</option>
-                                            @endforeach
-                                        </select>
-                                        <button type="submit" class="w-full bg-primary-brown hover:bg-dark-brown text-white py-1 px-2 rounded text-xs font-bold border-none cursor-pointer transition">
-                                            <i class="fa-solid fa-user-check"></i> {{ $p->courier_id ? 'Ganti Kurir' : 'Tugaskan Kurir' }}
-                                        </button>
-                                    </form>
-                                @else
-                                    <a href="{{ route('admin.kurir.create') }}" class="mt-2 block text-center text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded p-1.5 font-semibold no-underline hover:bg-amber-100">
-                                        <i class="fa-solid fa-user-plus"></i> Tambah Kurir Dahulu
-                                    </a>
+                                <!-- Form Tugaskan Kurir Internal (hilang saat pesanan selesai atau kurir sudah ditugaskan; muncul lagi jika kurir menolak/courier_id kosong) -->
+                                @if($p->order_status !== 'selesai')
+                                    @if(empty($p->courier_id))
+                                        @if(isset($activeCouriers) && $activeCouriers->count() > 0)
+                                            <form action="{{ route('admin.pesanan.assignCourier', $p->id) }}" method="POST" class="mt-2 p-2 bg-amber-50 border border-amber-200 rounded-lg space-y-1.5">
+                                                @csrf
+                                                @method('PUT')
+                                                <div class="text-[11px] font-bold text-dark-brown"><i class="fa-solid fa-motorcycle"></i> Tugaskan Kurir</div>
+                                                <select name="courier_id" required class="w-full p-1 text-xs border border-border-medium rounded bg-white">
+                                                    <option value="">-- Pilih Kurir --</option>
+                                                    @foreach($activeCouriers as $kurir)
+                                                        <option value="{{ $kurir->id }}">{{ $kurir->name }}</option>
+                                                    @endforeach
+                                                </select>
+                                                <button type="submit" class="w-full bg-primary-brown hover:bg-dark-brown text-white py-1 px-2 rounded text-xs font-bold border-none cursor-pointer transition">
+                                                    <i class="fa-solid fa-user-check"></i> Tugaskan Kurir
+                                                </button>
+                                            </form>
+                                        @else
+                                            <a href="{{ route('admin.kurir.create') }}" class="mt-2 block text-center text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded p-1.5 font-semibold no-underline hover:bg-amber-100">
+                                                <i class="fa-solid fa-user-plus"></i> Tambah Kurir Dahulu
+                                            </a>
+                                        @endif
+                                    @else
+                                        <div class="mt-2 text-xs text-dark-brown bg-amber-50 border border-amber-200 rounded-lg p-2 text-center font-semibold">
+                                            <i class="fa-solid fa-motorcycle"></i> Kurir: {{ $p->courier->name ?? 'Sudah Ditugaskan' }}
+                                        </div>
+                                    @endif
                                 @endif
 
                                 <a href="{{ route('admin.pesanan.courier', $p->id) }}" class="mt-2 w-full bg-btn-navy hover:bg-btn-navy-hover text-white py-1.5 px-2.5 rounded text-xs font-bold inline-flex items-center justify-center gap-1.5 transition no-underline">
