@@ -122,14 +122,21 @@ class SelfOrderController extends Controller
             'invoice' => $transaction->invoice_number,
             'token' => $transaction->token,
         ]);
+        $checkUrl = route('order.status.check', [
+            'invoice' => $transaction->invoice_number,
+            'token' => $transaction->token,
+        ]);
 
         return response()->json([
             'success' => true,
             'invoice_number' => $transaction->invoice_number,
+            'short_code' => $transaction->short_code,
+            'customer_name' => $transaction->customer_name,
             'table_number' => $transaction->table_number,
             'payment_method' => $transaction->payment_method,
             'snap_token' => $result['snap_token'],
             'redirect_url' => $statusUrl,
+            'check_url' => $checkUrl,
         ]);
     }
 
@@ -146,6 +153,8 @@ class SelfOrderController extends Controller
         if (!$transaksi->token || !hash_equals($transaksi->token, $providedToken)) {
             abort(403, 'Akses Ditolak: Token pesanan tidak valid.');
         }
+
+        $transaksi = $this->checkoutService->syncMidtransPaymentStatus($transaksi);
 
         $linkedTable = DiningTable::where('nomor_meja', $transaksi->table_number)->first();
         $tableSlug = $linkedTable?->slug ?? strtolower(str_replace(' ', '-', $transaksi->table_number ?? 'meja-01'));
@@ -191,6 +200,8 @@ class SelfOrderController extends Controller
         if (!$transaksi->token || !hash_equals($transaksi->token, $providedToken)) {
             return response()->json(['error' => 'Token tidak valid'], 403);
         }
+
+        $transaksi = $this->checkoutService->syncMidtransPaymentStatus($transaksi);
 
         $isBayarDiKasir = $transaksi->payment_method === 'Bayar di Kasir';
 

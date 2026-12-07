@@ -122,6 +122,21 @@
         .qr-slide-track::-webkit-scrollbar {
             display: none;
         }
+        @keyframes alfazzaNotifIn {
+            0% { opacity: 0; transform: translate(-50%, -28px) scale(0.94); }
+            65% { opacity: 1; transform: translate(-50%, 4px) scale(1.01); }
+            100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+        }
+        @keyframes alfazzaProgress {
+            from { width: 100%; }
+            to { width: 0%; }
+        }
+        .alfazza-live-notif {
+            animation: alfazzaNotifIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        .alfazza-progress-bar {
+            animation: alfazzaProgress 7.5s linear forwards;
+        }
     </style>
 </head>
 <body class="bg-bg-gray flex flex-col h-[100dvh] overflow-hidden">
@@ -149,6 +164,23 @@
                         <i class="fa-solid fa-xmark text-xs"></i>
                     </button>
                 </div>
+            </div>
+
+            <div id="qr-active-order-banner" class="hidden mb-3 bg-white border-2 border-[#4a3728]/30 rounded-xl p-3 shadow-xs flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="w-8 h-8 rounded-full bg-[#4a3728] text-[#f3dcc4] shrink-0 inline-flex items-center justify-center text-xs">
+                        <i class="fa-solid fa-receipt"></i>
+                    </span>
+                    <div class="min-w-0">
+                        <div id="qr-active-order-title" class="text-xs sm:text-sm font-extrabold text-[#4a3728] leading-tight">
+                            Kode: -
+                        </div>
+                        <div id="qr-active-order-status" class="text-[11px] text-text-medium leading-snug mt-0.5">Sedang dipantau...</div>
+                    </div>
+                </div>
+                <a id="qr-active-order-link" href="#" class="shrink-0 bg-[#4a3728] hover:bg-[#3a2a1e] text-white py-1.5 px-2.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-bold no-underline whitespace-nowrap transition">
+                    Lihat Status &rarr;
+                </a>
             </div>
 
             <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-[repeat(auto-fill,minmax(175px,1fr))] gap-3 sm:gap-4" id="qr-product-grid">
@@ -286,10 +318,10 @@
 
             <div class="mb-4">
                 <label for="qr-payment-method" class="block font-bold mb-1.5 text-sm">Metode Pembayaran</label>
-                <select id="qr-payment-method" onchange="updateQrPaymentHint()" class="w-full py-3 px-4 border border-border-medium rounded-lg text-base outline-none transition duration-300 focus:border-primary-brown bg-white">
+                <select id="qr-payment-method" onchange="updateQrPaymentHint()" class="w-full py-2.5 px-3.5 border border-border-medium rounded-lg text-sm sm:text-base outline-none transition duration-300 focus:border-primary-brown bg-white">
                     <option value="Bayar di Kasir">Bayar di Kasir</option>
-                    <option value="QRIS (Midtrans)">Pembayaran Digital - QRIS (Midtrans)</option>
-                    <option value="Transfer (Midtrans)">Pembayaran Digital - Transfer / E-Wallet (Midtrans)</option>
+                    <option value="QRIS (Midtrans)">QRIS (Midtrans)</option>
+                    <option value="Transfer (Midtrans)">Transfer / E-Wallet (Midtrans)</option>
                 </select>
             </div>
 
@@ -931,7 +963,7 @@
             } else {
                 hint.innerHTML = `
                     <p class="font-bold text-dark-brown m-0 mb-1"><i class="fa-solid fa-qrcode"></i> Pembayaran Digital Midtrans</p>
-                    <p class="m-0">Klik <strong>Kirim Pesanan</strong> untuk menampilkan pembayaran QRIS / Transfer via Midtrans. Status pembayaran akan diverifikasi setelah pembayaran selesai.</p>
+                    <p class="m-0">Klik <strong>Kirim Pesanan</strong> untuk menuju halaman status pesanan, lalu tekan <strong>Bayar Sekarang</strong> untuk memilih QRIS / E-Wallet / Transfer.</p>
                 `;
             }
         }
@@ -981,6 +1013,245 @@
             modal.classList.remove('flex');
             modal.classList.add('hidden');
         }
+
+        const ACTIVE_ORDER_STORAGE_KEY = 'alfazza_active_order_' + @json($tableSlug);
+        let activeOrderPollTimer = null;
+        let lastActiveOrderStatus = null;
+        let lastActivePaymentStatus = null;
+        let productPageAudioCtx = null;
+        let productPagePendingChime = false;
+
+        function unlockProductPageAudio() {
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                if (!productPageAudioCtx) productPageAudioCtx = new AudioCtx();
+                const ctx = productPageAudioCtx;
+                const finishUnlock = () => {
+                    try {
+                        const buf = ctx.createBuffer(1, 1, 22050);
+                        const src = ctx.createBufferSource();
+                        src.buffer = buf;
+                        src.connect(ctx.destination);
+                        src.start(0);
+                    } catch (_) {}
+                    if (ctx.state === 'running') {
+                        ['pointerdown', 'touchend', 'click', 'keydown'].forEach((ev) => {
+                            document.removeEventListener(ev, unlockProductPageAudio);
+                        });
+                        if (productPagePendingChime) {
+                            productPagePendingChime = false;
+                            playProductPageAlertChime();
+                        }
+                    }
+                };
+                if (ctx.state === 'suspended') {
+                    ctx.resume().then(finishUnlock).catch(() => {});
+                } else {
+                    finishUnlock();
+                }
+            } catch (_) {}
+        }
+        ['pointerdown', 'touchend', 'click', 'keydown'].forEach((ev) => {
+            document.addEventListener(ev, unlockProductPageAudio, { passive: true });
+        });
+
+        async function playProductPageAlertChime() {
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                if (!productPageAudioCtx) productPageAudioCtx = new AudioCtx();
+                const ctx = productPageAudioCtx;
+                if (ctx.state === 'suspended') {
+                    try { await ctx.resume(); } catch (_) {}
+                }
+                if (ctx.state !== 'running') {
+                    productPagePendingChime = true;
+                    return;
+                }
+                const now = ctx.currentTime + 0.02;
+
+                const comp = ctx.createDynamicsCompressor();
+                comp.threshold.setValueAtTime(-18, now);
+                comp.knee.setValueAtTime(6, now);
+                comp.ratio.setValueAtTime(12, now);
+                comp.attack.setValueAtTime(0.003, now);
+                comp.release.setValueAtTime(0.15, now);
+
+                const masterGain = ctx.createGain();
+                masterGain.gain.setValueAtTime(1.6, now);
+                comp.connect(masterGain);
+                masterGain.connect(ctx.destination);
+
+                [
+                    { freq: 1046.50, delay: 0.00, dur: 0.28 },
+                    { freq: 1318.51, delay: 0.12, dur: 0.28 },
+                    { freq: 1567.98, delay: 0.24, dur: 0.36 },
+                    { freq: 2093.00, delay: 0.36, dur: 0.55 },
+                    { freq: 1567.98, delay: 0.68, dur: 0.28 },
+                    { freq: 2093.00, delay: 0.80, dur: 0.65 }
+                ].forEach((n) => {
+                    const t = now + n.delay;
+                    const osc1 = ctx.createOscillator();
+                    const gain1 = ctx.createGain();
+                    osc1.type = 'sawtooth';
+                    osc1.frequency.setValueAtTime(n.freq, t);
+                    gain1.gain.setValueAtTime(0.001, t);
+                    gain1.gain.linearRampToValueAtTime(0.65, t + 0.01);
+                    gain1.gain.exponentialRampToValueAtTime(0.001, t + n.dur);
+                    osc1.connect(gain1);
+                    gain1.connect(comp);
+                    osc1.start(t);
+                    osc1.stop(t + n.dur + 0.02);
+
+                    const osc2 = ctx.createOscillator();
+                    const gain2 = ctx.createGain();
+                    osc2.type = 'triangle';
+                    osc2.frequency.setValueAtTime(n.freq, t);
+                    gain2.gain.setValueAtTime(0.001, t);
+                    gain2.gain.linearRampToValueAtTime(1.0, t + 0.01);
+                    gain2.gain.exponentialRampToValueAtTime(0.001, t + n.dur);
+                    osc2.connect(gain2);
+                    gain2.connect(comp);
+                    osc2.start(t);
+                    osc2.stop(t + n.dur + 0.02);
+                });
+            } catch (_) {}
+        }
+
+        function showProductPageOrderNotif(themeKey, message, statusUrl) {
+            const themes = {
+                dikonfirmasi: { title: 'Pesanan Dikonfirmasi!', icon: 'fa-thumbs-up', accentBg: 'bg-primary-brown', barBg: 'bg-primary-brown', borderCol: 'border-primary-brown', badgeText: 'DIKONFIRMASI' },
+                diproses: { title: 'Pesanan Sedang Diproses!', icon: 'fa-fire-burner', accentBg: 'bg-warning', barBg: 'bg-warning', borderCol: 'border-warning', badgeText: 'DIPROSES' },
+                siap_disajikan: { title: 'Pesanan Siap Disajikan!', icon: 'fa-bell-concierge', accentBg: 'bg-dark-brown', barBg: 'bg-dark-brown', borderCol: 'border-dark-brown', badgeText: 'SIAP DISAJIKAN' },
+                selesai: { title: 'Pesanan Selesai!', icon: 'fa-circle-check', accentBg: 'bg-success', barBg: 'bg-success', borderCol: 'border-success', badgeText: 'SELESAI' },
+                ditolak: { title: 'Pesanan Dibatalkan', icon: 'fa-circle-xmark', accentBg: 'bg-danger', barBg: 'bg-danger', borderCol: 'border-danger', badgeText: 'DIBATALKAN' },
+                payment_success: { title: 'Pembayaran Berhasil!', icon: 'fa-money-check-dollar', accentBg: 'bg-success', barBg: 'bg-success', borderCol: 'border-success', badgeText: 'LUNAS' }
+            };
+            const theme = themes[themeKey] || { title: 'Pembaruan Pesanan', icon: 'fa-bell', accentBg: 'bg-primary-brown', barBg: 'bg-primary-brown', borderCol: 'border-primary-brown', badgeText: 'UPDATE' };
+
+            const old = document.getElementById('alfazza-product-live-notif');
+            if (old) old.remove();
+
+            const wrapper = document.createElement('div');
+            wrapper.id = 'alfazza-product-live-notif';
+            wrapper.className = `alfazza-live-notif fixed top-4 left-1/2 z-[9999] w-[92%] max-w-md bg-white rounded-2xl shadow-2xl border-2 ${theme.borderCol} overflow-hidden cursor-pointer`;
+            wrapper.innerHTML = `
+                <div class="p-4 flex items-center gap-3.5">
+                    <div class="w-11 h-11 rounded-full ${theme.accentBg} text-white shrink-0 flex items-center justify-center shadow-md">
+                        <i class="fa-solid ${theme.icon} text-lg"></i>
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center gap-2 mb-0.5">
+                            <span class="inline-flex items-center gap-1 text-[10px] font-bold tracking-wider uppercase px-2 py-0.5 rounded-full ${theme.accentBg} text-white">${theme.badgeText}</span>
+                            <span class="text-[11px] text-text-light font-semibold">AL-FAZZA LIVE</span>
+                        </div>
+                        <div class="font-bold text-sm sm:text-base text-dark-brown leading-snug">${theme.title}</div>
+                        <div class="text-xs text-text-medium mt-0.5 leading-relaxed">${escapeHtml(message || 'Ketuk untuk melihat status pesanan Anda.')}</div>
+                    </div>
+                </div>
+                <div class="h-1.5 w-full bg-bg-cream">
+                    <div class="alfazza-progress-bar h-full ${theme.barBg}"></div>
+                </div>
+            `;
+
+            wrapper.addEventListener('click', () => {
+                if (statusUrl) window.location.href = statusUrl;
+                else wrapper.remove();
+            });
+            document.body.appendChild(wrapper);
+
+            if (navigator.vibrate) navigator.vibrate([180, 70, 180, 70, 220]);
+            playProductPageAlertChime();
+
+            setTimeout(() => {
+                if (wrapper.parentNode) wrapper.remove();
+            }, 7500);
+        }
+
+        async function restoreActiveOrderBanner(isPoll = false) {
+            const banner = document.getElementById('qr-active-order-banner');
+            if (!banner) return;
+
+            const raw = localStorage.getItem(ACTIVE_ORDER_STORAGE_KEY);
+            if (!raw) {
+                if (activeOrderPollTimer) { clearInterval(activeOrderPollTimer); activeOrderPollTimer = null; }
+                return;
+            }
+
+            let saved = null;
+            try { saved = JSON.parse(raw); } catch (_) { return; }
+            if (!saved || !saved.status_url || !saved.check_url) return;
+
+            try {
+                const res = await fetch(saved.check_url, { headers: { 'Accept': 'application/json' } });
+                if (!res.ok) {
+                    if (res.status === 403 || res.status === 404) {
+                        localStorage.removeItem(ACTIVE_ORDER_STORAGE_KEY);
+                        if (activeOrderPollTimer) { clearInterval(activeOrderPollTimer); activeOrderPollTimer = null; }
+                    }
+                    return;
+                }
+                const data = await res.json();
+
+                if (isPoll && (lastActiveOrderStatus !== null || lastActivePaymentStatus !== null)) {
+                    const orderChanged = data.order_status && data.order_status !== lastActiveOrderStatus;
+                    const paymentChanged = data.payment_status && data.payment_status !== lastActivePaymentStatus;
+                    if (orderChanged || paymentChanged) {
+                        const themeKey = orderChanged
+                            ? data.order_status
+                            : (data.payment_status === 'success' ? 'payment_success' : 'ditolak');
+                        showProductPageOrderNotif(themeKey, data.message, saved.status_url);
+                    }
+                }
+
+                lastActiveOrderStatus = data.order_status;
+                lastActivePaymentStatus = data.payment_status;
+
+                const isTerminal = (data.order_status === 'ditolak') || (data.order_status === 'selesai' && data.payment_status === 'success');
+                if (isTerminal) {
+                    localStorage.removeItem(ACTIVE_ORDER_STORAGE_KEY);
+                    banner.classList.add('hidden');
+                    if (activeOrderPollTimer) { clearInterval(activeOrderPollTimer); activeOrderPollTimer = null; }
+                    return;
+                }
+
+                const statusLabels = {
+                    baru: data.payment_status === 'pending' ? 'Menunggu Pembayaran' : 'Menunggu Konfirmasi',
+                    dikonfirmasi: 'Pesanan Dikonfirmasi',
+                    diproses: 'Sedang Diproses',
+                    siap_disajikan: 'Siap Disajikan',
+                    selesai: 'Selesai'
+                };
+
+                const titleEl = document.getElementById('qr-active-order-title');
+                const statusEl = document.getElementById('qr-active-order-status');
+                const linkEl = document.getElementById('qr-active-order-link');
+                const rawName = (saved.customer_name || '').trim();
+                const hasCustomName = rawName !== '' && !/^Pelanggan\s+/i.test(rawName);
+                if (titleEl) titleEl.textContent = hasCustomName ? rawName : ('Kode: ' + (saved.short_code || saved.invoice));
+                if (statusEl) statusEl.textContent = statusLabels[data.order_status] || data.message || 'Pesanan Aktif';
+                if (linkEl) linkEl.href = saved.status_url;
+
+                banner.classList.remove('hidden');
+
+                if (!activeOrderPollTimer) {
+                    activeOrderPollTimer = setInterval(() => restoreActiveOrderBanner(true), 2000);
+                }
+            } catch (_) {
+                if (!isPoll) {
+                    const titleEl = document.getElementById('qr-active-order-title');
+                    const linkEl = document.getElementById('qr-active-order-link');
+                    const rawName = (saved.customer_name || '').trim();
+                    const hasCustomName = rawName !== '' && !/^Pelanggan\s+/i.test(rawName);
+                    if (titleEl) titleEl.textContent = hasCustomName ? rawName : ('Kode: ' + (saved.short_code || saved.invoice));
+                    if (linkEl) linkEl.href = saved.status_url;
+                    banner.classList.remove('hidden');
+                }
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => restoreActiveOrderBanner(false));
 
         function submitQrOrder() {
             if (qrCart.length === 0) return;
@@ -1033,34 +1304,19 @@
                 qrCart = [];
                 renderQrCart();
 
-                if (data.payment_method === 'Bayar di Kasir' || !data.snap_token) {
-                    window.location.href = data.redirect_url;
-                    return;
-                }
+                // Simpan pesanan aktif per meja agar tetap bisa dilihat jika pelanggan tidak sengaja menutup browser
+                try {
+                    localStorage.setItem(ACTIVE_ORDER_STORAGE_KEY, JSON.stringify({
+                        invoice: data.invoice_number,
+                        short_code: data.short_code || data.invoice_number,
+                        customer_name: data.customer_name || '',
+                        status_url: data.redirect_url,
+                        check_url: data.check_url
+                    }));
+                } catch (_) {}
 
-                pendingStatusRedirectUrl = data.redirect_url;
-                btnCancel.textContent = 'Lihat Status Pesanan';
-
-                if (typeof window.snap === 'undefined') {
-                    window.location.href = data.redirect_url;
-                    return;
-                }
-
-                snapContainer.innerHTML = '';
-                snapContainer.style = 'display: block; width: 100%; border-radius: 10px; overflow: hidden; border: 1px solid #e0e0e0; min-height: 350px;';
-
-                window.snap.embed(data.snap_token, {
-                    embedId: 'qr-snap-container',
-                    onSuccess: function () {
-                        window.location.href = data.redirect_url;
-                    },
-                    onPending: function () {
-                        window.location.href = data.redirect_url;
-                    },
-                    onError: function () {
-                        window.location.href = data.redirect_url;
-                    }
-                });
+                // Langsung arahkan ke halaman status pesanan; popup Midtrans dibuka saat pelanggan klik "Bayar Sekarang"
+                window.location.href = data.redirect_url;
             })
             .catch(error => {
                 console.error(error);

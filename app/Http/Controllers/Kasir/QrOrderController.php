@@ -21,6 +21,20 @@ class QrOrderController extends Controller
 
     public function index(Request $request)
     {
+        // Sinkronisasi cepat status pembayaran digital yang masih pending langsung dari Midtrans
+        $pendingDigital = Transaction::where('order_type', 'qr')
+            ->where('payment_status', 'pending')
+            ->where('order_status', '!=', 'ditolak')
+            ->where('payment_method', '!=', 'Bayar di Kasir')
+            ->whereNotNull('snap_token')
+            ->latest('id')
+            ->take(5)
+            ->get();
+
+        foreach ($pendingDigital as $pendingTx) {
+            $this->checkoutService->syncMidtransPaymentStatus($pendingTx);
+        }
+
         $baseQr = Transaction::where('order_type', 'qr');
 
         $qrBaruCount = (clone $baseQr)->where('order_status', 'baru')->count();
@@ -104,10 +118,44 @@ class QrOrderController extends Controller
             ];
         })->values();
 
+        // Sinkronisasi cepat status pembayaran digital yang masih pending langsung dari Midtrans
+        $pendingDigital = Transaction::where('order_type', 'qr')
+            ->where('payment_status', 'pending')
+            ->where('order_status', '!=', 'ditolak')
+            ->where('payment_method', '!=', 'Bayar di Kasir')
+            ->whereNotNull('snap_token')
+            ->latest('id')
+            ->take(3)
+            ->get();
+
+        foreach ($pendingDigital as $pendingTx) {
+            $this->checkoutService->syncMidtransPaymentStatus($pendingTx);
+        }
+
+        $paidDigitalOrders = Transaction::where('order_type', 'qr')
+            ->where('payment_status', 'success')
+            ->where('payment_method', '!=', 'Bayar di Kasir')
+            ->where('updated_at', '>=', now()->subMinutes(15))
+            ->orderBy('updated_at', 'desc')
+            ->take(10)
+            ->get()
+            ->map(fn (Transaction $tx) => [
+                'id' => $tx->id,
+                'short_code' => $tx->short_code,
+                'table_number' => $tx->table_number ?? 'Meja-01',
+                'customer_name' => $tx->customer_name,
+                'total_formatted' => 'Rp ' . number_format($tx->total_amount, 0, ',', '.'),
+                'payment_method' => $tx->payment_method,
+                'paid_time' => $tx->updated_at ? $tx->updated_at->format('H.i') : '-',
+                'url' => route('kasir.qr.index', ['search' => $tx->short_code]),
+            ])
+            ->values();
+
         return response()->json([
             'latest_id' => $pendingOrders->max('id') ?? 0,
             'pending_count' => $pendingOrders->count(),
             'orders' => $orders,
+            'paid_digital_orders' => $paidDigitalOrders,
         ]);
     }
 

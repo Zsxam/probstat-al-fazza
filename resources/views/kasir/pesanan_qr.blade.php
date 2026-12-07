@@ -124,6 +124,8 @@
                 @forelse($pesananQr as $p)
                     @php
                         $isCashierPay = $p->payment_method === 'Bayar di Kasir';
+                        $rawCustomerName = trim((string) $p->customer_name);
+                        $hasCustomName = $rawCustomerName !== '' && !preg_match('/^Pelanggan\s+/i', $rawCustomerName);
                         $oBadge = ($isCashierPay && $p->order_status === 'baru')
                             ? ['label' => 'Menunggu', 'class' => 'bg-amber-100 text-amber-800', 'icon' => 'fa-clock']
                             : ($orderBadgeMap[$p->order_status] ?? ['label' => ucfirst($p->order_status), 'class' => 'bg-gray-100 text-gray-800', 'icon' => 'fa-info-circle']);
@@ -136,13 +138,19 @@
                     <tr class="hover:bg-gray-50 align-top">
                         <!-- Nomor Pesanan & Meja -->
                         <td class="py-3.5 px-4 border-b border-border-light min-w-[190px]">
-                            <div class="text-base font-extrabold text-[#4a3728] tracking-wide">Kode: {{ $p->short_code }}</div>
+                            <div class="text-base font-extrabold text-[#4a3728] tracking-wide">
+                                {{ $hasCustomName ? $rawCustomerName : 'Kode: ' . $p->short_code }}
+                            </div>
                             <div class="text-[11px] text-text-muted font-mono">{{ $p->invoice_number }}</div>
                             <div class="inline-block mt-1 bg-bg-cream border border-primary-brown text-dark-brown text-xs font-bold py-0.5 px-2.5 rounded-full">
                                 <i class="fa-solid fa-chair"></i> {{ $p->table_number ?? 'Meja 01' }}
                             </div>
                             <div class="text-xs text-text-medium mt-1.5">
-                                <i class="fa-regular fa-user"></i> {{ $p->customer_name }}<br>
+                                @if($hasCustomName)
+                                    <i class="fa-solid fa-hashtag"></i> Kode: {{ $p->short_code }}<br>
+                                @else
+                                    <i class="fa-regular fa-user"></i> {{ $p->customer_name }}<br>
+                                @endif
                                 <i class="fa-regular fa-clock"></i> {{ $p->formatted_date }}
                             </div>
                             @if($p->notes && $p->notes !== '-')

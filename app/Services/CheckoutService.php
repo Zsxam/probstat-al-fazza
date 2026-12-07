@@ -530,6 +530,58 @@ class CheckoutService
     }
 
     /**
+     * Sinkronisasi status pembayaran digital langsung ke Midtrans Status API
+     * (fallback otomatis jika webhook Notification URL di Midtrans Sandbox sedang gangguan).
+     */
+    public function syncMidtransPaymentStatus(Transaction $transaction): Transaction
+    {
+        if (
+            app()->runningUnitTests() ||
+            $transaction->payment_method === 'Bayar di Kasir' ||
+            $transaction->payment_status !== 'pending' ||
+            $transaction->order_status === 'ditolak' ||
+            empty($transaction->snap_token)
+        ) {
+            return $transaction;
+        }
+
+        $cacheKey = 'midtrans_sync_' . $transaction->id;
+        if (!\Illuminate\Support\Facades\Cache::add($cacheKey, true, now()->addSeconds(2))) {
+            return $transaction;
+        }
+
+        try {
+            $this->configureMidtrans();
+            $status = \Midtrans\Transaction::status($transaction->invoice_number);
+            $txStatus = is_object($status) ? ($status->transaction_status ?? null) : ($status['transaction_status'] ?? null);
+            $fraudStatus = is_object($status) ? ($status->fraud_status ?? null) : ($status['fraud_status'] ?? null);
+
+            if ($txStatus === 'settlement' || ($txStatus === 'capture' && $fraudStatus !== 'challenge')) {
+                DB::transaction(function () use ($transaction) {
+                    $locked = Transaction::lockForUpdate()->find($transaction->id);
+                    if ($locked && $locked->payment_status === 'pending' && $locked->order_status !== 'ditolak') {
+                        $locked->update([
+                            'payment_status' => 'success',
+                            'amount_paid' => $locked->total_amount,
+                        ]);
+                    }
+                });
+
+                return $transaction->fresh();
+            }
+
+            if (in_array($txStatus, ['cancel', 'deny', 'expire'], true)) {
+                $this->rejectQrOrder($transaction);
+                return $transaction->fresh();
+            }
+        } catch (\Throwable $e) {
+            // Abaikan sementara jika transaksi belum dibuat/dipilih di Midtrans atau koneksi terputus
+        }
+
+        return $transaction;
+    }
+
+    /**
      * Terima pembayaran pesanan QR secara atomik & idempoten (anti klik ganda).
      * Untuk metode "Bayar di Kasir": sekali klik langsung mengubah payment_status = success dan order_status = diproses.
      */

@@ -42,6 +42,19 @@
         .alfazza-progress-bar {
             animation: alfazzaProgress 7.5s linear forwards;
         }
+        @keyframes alfazzaHeaderBellWiggle {
+            0%, 48%, 100% { transform: rotate(0deg) scale(1); }
+            8% { transform: rotate(26deg) scale(1.14); }
+            16% { transform: rotate(-24deg) scale(1.14); }
+            24% { transform: rotate(20deg) scale(1.1); }
+            32% { transform: rotate(-16deg) scale(1.06); }
+            40% { transform: rotate(10deg) scale(1.02); }
+        }
+        .alfazza-header-bell-wiggle {
+            display: inline-block;
+            transform-origin: top center;
+            animation: alfazzaHeaderBellWiggle 1.5s ease-in-out infinite;
+        }
     </style>
     @if($transaksi->snap_token && $transaksi->payment_status === 'pending' && $transaksi->order_status !== 'ditolak')
         <script type="text/javascript"
@@ -51,7 +64,7 @@
 </head>
 <body class="bg-bg-cream min-h-screen font-sans text-text-dark flex flex-col">
 
-    <header class="bg-dark-brown text-white py-3.5 sm:py-4 px-4 sm:px-5 flex justify-between items-center gap-3 shadow-sm">
+    <header class="sticky top-0 z-40 bg-dark-brown text-white py-3.5 sm:py-4 px-4 sm:px-5 flex justify-between items-center gap-3 shadow-sm">
         <div class="flex items-center gap-3 min-w-0">
             <img src="{{ asset('assets/img/logo.png') }}" alt="AL-FAZZA BAKERY" class="w-9 h-9 rounded-full object-cover bg-white p-0.5 shrink-0">
             <div class="min-w-0">
@@ -61,6 +74,13 @@
                 <p class="m-0 text-[10px] sm:text-xs text-white/80 font-semibold tracking-wider truncate">AL-FAZZA BAKERY • QR SELF-ORDERING</p>
             </div>
         </div>
+        @if(!in_array($transaksi->order_status, ['selesai', 'ditolak'], true) && !empty($vapidPublicKey))
+            <button type="button" id="btn-header-push-bell" aria-label="Aktifkan notifikasi pesanan" title="Aktifkan Notifikasi Pesanan"
+                    class="hidden relative shrink-0 w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-[#f3dcc4] border border-primary-brown/40 items-center justify-center cursor-pointer transition active:scale-95">
+                <i class="fa-solid fa-bell text-sm alfazza-header-bell-wiggle"></i>
+                <span id="header-push-bell-dot" class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-400"></span>
+            </button>
+        @endif
     </header>
 
     @php
@@ -117,6 +137,21 @@
                     <div class="text-[11px] text-text-light uppercase tracking-wider font-semibold">Kode Pesanan</div>
                     <div class="text-xl sm:text-2xl font-extrabold text-[#4a3728] tracking-wide leading-tight mt-0.5">Kode: {{ $shortCode }}</div>
                     <div class="text-[11px] text-text-light font-mono mt-0.5 break-all">{{ $transaksi->invoice_number }}</div>
+                    @if(!$isBayarDiKasir)
+                        @php
+                            $shortPayBadgeLabel = [
+                                'pending' => 'Belum Lunas',
+                                'success' => 'Lunas',
+                                'failed' => 'Dibatalkan',
+                            ][$transaksi->payment_status] ?? $paymentInfo['label'];
+                        @endphp
+                        <div class="mt-2">
+                            <span class="py-0.5 px-2.5 rounded-full text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap {{ $paymentInfo['badge'] }}">
+                                <i class="fa-solid {{ $paymentInfo['icon'] }}"></i>
+                                <span>{{ $shortPayBadgeLabel }}</span>
+                            </span>
+                        </div>
+                    @endif
                 </div>
                 <div class="col-span-2 sm:col-span-1 sm:text-right flex sm:block justify-between items-center border-t sm:border-t-0 border-border-cream pt-2.5 sm:pt-0">
                     <div class="text-[11px] text-text-light uppercase tracking-wider font-semibold">Nomor Meja</div>
@@ -130,21 +165,17 @@
                     <div class="text-[11px] text-text-light uppercase tracking-wider font-semibold">Waktu Pesan</div>
                     <div class="text-sm font-semibold text-text-dark">{{ $transaksi->formatted_date }}</div>
                 </div>
-            </div>
-
-            @if(!in_array($transaksi->order_status, ['selesai', 'ditolak'], true) && !empty($vapidPublicKey))
-                <!-- Web Push Opt-In (izin hanya diminta saat tombol diklik) -->
-                <div id="qr-push-box" class="p-3.5 rounded-xl border border-border-cream bg-bg-cream/60 mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div class="text-xs text-text-medium leading-relaxed" id="qr-push-info">
-                        <strong class="text-[#4a3728] block mb-0.5"><i class="fa-regular fa-bell mr-1"></i> Notifikasi Status Pesanan</strong>
-                        <span>Terima kabar langsung di layar HP saat pesanan diproses atau siap disajikan.</span>
+                @if(!$isBayarDiKasir && $transaksi->payment_status === 'pending' && $transaksi->order_status !== 'ditolak' && $transaksi->snap_token)
+                    <div class="col-span-2 pt-3 border-t border-border-cream">
+                        <div class="bg-amber-50 border border-amber-200 text-amber-900 p-3 rounded-lg text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                            <strong class="text-xs sm:text-sm">Menunggu Verifikasi Pembayaran Digital</strong>
+                            <button type="button" onclick="openSnapPopup()" class="bg-[#4a3728] text-white border-none py-2 px-4 rounded-lg font-bold text-xs sm:text-sm cursor-pointer hover:bg-[#3a2a1e] transition whitespace-nowrap">
+                                <i class="fa-solid fa-qrcode mr-1"></i> Bayar Sekarang
+                            </button>
+                        </div>
                     </div>
-                    <button type="button" id="btn-enable-push"
-                            class="shrink-0 py-2 px-4 rounded-lg font-bold text-xs bg-[#4a3728] text-white border-none cursor-pointer hover:bg-[#3a2a1e] transition whitespace-nowrap">
-                        <i class="fa-solid fa-bell mr-1"></i> Aktifkan Notifikasi
-                    </button>
-                </div>
-            @endif
+                @endif
+            </div>
 
             @if($isBayarDiKasir)
                 <!-- Khusus Bayar di Kasir: ringkas tanpa pengulangan nominal & nomor pesanan -->
@@ -191,116 +222,135 @@
                             @endif
                         </div>
 
+                        @php
+                            $isUnpaidLock = $transaksi->payment_status === 'pending';
+                        @endphp
                         <div class="relative pt-1 pb-1">
-                            <!-- Garis penghubung tahapan -->
-                            <div class="absolute top-3.5 left-[12.5%] right-[12.5%] h-0.5 bg-border-medium">
-                                <div class="h-full transition-all duration-500 {{ $transaksi->order_status === 'selesai' ? 'bg-success' : 'bg-[#4a3728]' }}" style="width: {{ $kasirProgressPct }}%;"></div>
+                            <div class="relative transition-all duration-300 {{ $isUnpaidLock ? 'blur-[3px] opacity-45 pointer-events-none' : '' }}">
+                                <!-- Garis penghubung tahapan -->
+                                <div class="absolute top-3.5 left-[12.5%] right-[12.5%] h-0.5 bg-border-medium">
+                                    <div class="h-full transition-all duration-500 {{ $transaksi->order_status === 'selesai' ? 'bg-success' : 'bg-[#4a3728]' }}" style="width: {{ $kasirProgressPct }}%;"></div>
+                                </div>
+
+                                <div class="relative grid grid-cols-4 gap-1 text-center">
+                                    @foreach($kasirSteps as $sKey => $sLabel)
+                                        @php
+                                            $sIdx = array_search($sKey, $kasirStepKeys, true);
+                                            $isCompleted = ($kasirStepIdx !== false && $sIdx < $kasirStepIdx)
+                                                || ($sKey === 'dikonfirmasi' && $transaksi->payment_status === 'success');
+                                            $isCurrent = $kasirStepIdx !== false && $sIdx === $kasirStepIdx && !($sKey === 'dikonfirmasi' && $transaksi->payment_status === 'success' && $kasirStepIdx > 0);
+                                            $showCheck = $isCompleted || ($isCurrent && $sKey === 'selesai');
+                                            $activeColorBg = $sKey === 'selesai' && $isCurrent
+                                                ? 'bg-success ring-4 ring-success/20 text-white'
+                                                : ($isCurrent
+                                                    ? 'bg-[#4a3728] ring-4 ring-[#4a3728]/20 text-white'
+                                                    : ($isCompleted
+                                                        ? 'bg-[#4a3728] text-white'
+                                                        : 'bg-white border-2 border-border-medium text-text-light'));
+                                            $labelColor = $sKey === 'selesai' && $isCurrent
+                                                ? 'text-success font-extrabold'
+                                                : ($isCurrent
+                                                    ? 'text-[#4a3728] font-extrabold'
+                                                    : ($isCompleted
+                                                        ? 'text-[#4a3728] font-semibold'
+                                                        : 'text-text-light font-medium'));
+                                        @endphp
+                                        <div class="flex flex-col items-center">
+                                            <span class="w-6 h-6 rounded-full inline-flex items-center justify-center text-[10px] transition-all {{ $activeColorBg }}">
+                                                @if($showCheck)
+                                                    <i class="fa-solid fa-check"></i>
+                                                @elseif($isCurrent)
+                                                    <span class="w-2 h-2 rounded-full bg-white"></span>
+                                                @else
+                                                    <span class="w-1.5 h-1.5 rounded-full bg-border-medium"></span>
+                                                @endif
+                                            </span>
+                                            <span class="mt-2 text-[11px] sm:text-xs leading-tight {{ $labelColor }}">{{ $sLabel }}</span>
+                                        </div>
+                                    @endforeach
+                                </div>
                             </div>
 
-                            <div class="relative grid grid-cols-4 gap-1 text-center">
-                                @foreach($kasirSteps as $sKey => $sLabel)
-                                    @php
-                                        $sIdx = array_search($sKey, $kasirStepKeys, true);
-                                        $isCompleted = ($kasirStepIdx !== false && $sIdx < $kasirStepIdx)
-                                            || ($sKey === 'dikonfirmasi' && $transaksi->payment_status === 'success');
-                                        $isCurrent = $kasirStepIdx !== false && $sIdx === $kasirStepIdx && !($sKey === 'dikonfirmasi' && $transaksi->payment_status === 'success' && $kasirStepIdx > 0);
-                                        $showCheck = $isCompleted || ($isCurrent && $sKey === 'selesai');
-                                        $activeColorBg = $sKey === 'selesai' && $isCurrent
-                                            ? 'bg-success ring-4 ring-success/20 text-white'
-                                            : ($isCurrent
-                                                ? 'bg-[#4a3728] ring-4 ring-[#4a3728]/20 text-white'
-                                                : ($isCompleted
-                                                    ? 'bg-[#4a3728] text-white'
-                                                    : 'bg-white border-2 border-border-medium text-text-light'));
-                                        $labelColor = $sKey === 'selesai' && $isCurrent
-                                            ? 'text-success font-extrabold'
-                                            : ($isCurrent
-                                                ? 'text-[#4a3728] font-extrabold'
-                                                : ($isCompleted
-                                                    ? 'text-[#4a3728] font-semibold'
-                                                    : 'text-text-light font-medium'));
-                                    @endphp
-                                    <div class="flex flex-col items-center">
-                                        <span class="w-6 h-6 rounded-full inline-flex items-center justify-center text-[10px] transition-all {{ $activeColorBg }}">
-                                            @if($showCheck)
-                                                <i class="fa-solid fa-check"></i>
-                                            @elseif($isCurrent)
-                                                <span class="w-2 h-2 rounded-full bg-white"></span>
-                                            @else
-                                                <span class="w-1.5 h-1.5 rounded-full bg-border-medium"></span>
-                                            @endif
-                                        </span>
-                                        <span class="mt-2 text-[11px] sm:text-xs leading-tight {{ $labelColor }}">{{ $sLabel }}</span>
-                                    </div>
-                                @endforeach
-                            </div>
+                            @if($isUnpaidLock)
+                                <div class="absolute inset-0 flex items-center justify-center z-10">
+                                    <span class="bg-white/95 border border-amber-300 text-amber-900 shadow-sm py-1.5 px-4 rounded-full text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap">
+                                        <i class="fa-solid fa-clock text-amber-600 text-[11px]"></i> Menunggu Pembayaran
+                                    </span>
+                                </div>
+                            @endif
                         </div>
                     </div>
                 @endif
             @else
-                <!-- Metode Pembayaran Digital: Pemisahan Status Pesanan & Status Pembayaran -->
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
-                    <div class="p-4 rounded-lg border border-border-light bg-bg-light">
-                        <div class="text-xs text-text-light font-semibold mb-1.5">Status Pesanan</div>
-                        <span class="py-1.5 px-3 rounded-full text-sm font-bold inline-flex items-center gap-1.5 {{ $orderInfo['badge'] }}">
-                            <i class="fa-solid {{ $orderInfo['icon'] }}"></i> {{ $orderInfo['label'] }}
-                        </span>
-                    </div>
-
-                    <div class="p-4 rounded-lg border border-border-light bg-bg-light">
-                        <div class="text-xs text-text-light font-semibold mb-1.5">Status Pembayaran ({{ $transaksi->payment_method }})</div>
-                        <span class="py-1.5 px-3 rounded-full text-sm font-bold inline-flex items-center gap-1.5 {{ $paymentInfo['badge'] }}">
-                            <i class="fa-solid {{ $paymentInfo['icon'] }}"></i> {{ $paymentInfo['label'] }}
-                        </span>
-                    </div>
-                </div>
-
-                <!-- Garis Tahapan Progres Pesanan Digital -->
+                <!-- Garis Tahapan Progres Pesanan Digital (4 tahap agar rapi di mobile tanpa tumpang tindih) -->
                 @if($transaksi->order_status !== 'ditolak')
                     @php
-                        $digitalProgressPct = $currentStepIndex === false ? 0 : (($currentStepIndex / (count($stepKeys) - 1)) * 100);
+                        $digitalSteps = [
+                            'dikonfirmasi' => 'Dikonfirmasi',
+                            'diproses' => 'Diproses',
+                            'siap_disajikan' => 'Siap Disajikan',
+                            'selesai' => 'Selesai',
+                        ];
+                        $digitalStepKeys = array_keys($digitalSteps);
+                        $digitalStepIdx = array_search($transaksi->order_status, $digitalStepKeys, true);
+                        $digitalProgressPct = $digitalStepIdx === false ? 0 : (($digitalStepIdx / (count($digitalStepKeys) - 1)) * 100);
+                    @endphp
+                    @php
+                        $isDigitalUnpaidLock = $transaksi->payment_status === 'pending';
+                        $isDigitalWaitingConfirm = $transaksi->payment_status === 'success' && $transaksi->order_status === 'baru';
+                        $isDigitalOverlay = $isDigitalUnpaidLock || $isDigitalWaitingConfirm;
                     @endphp
                     <div class="p-4 rounded-xl border border-border-light bg-bg-light mb-6 select-none">
+                        <div class="text-xs font-bold uppercase tracking-wider text-text-medium mb-3 flex items-center justify-between">
+                            <span>Status Pesanan</span>
+                            @if($isDigitalUnpaidLock)
+                                <i aria-hidden="true" class="fa-solid fa-lock text-[11px] text-text-light"></i>
+                            @endif
+                        </div>
                         <div class="relative pt-1 pb-1">
-                            <div class="absolute top-3.5 left-[10%] right-[10%] h-0.5 bg-border-medium">
-                                <div class="h-full transition-all duration-500 {{ $transaksi->order_status === 'selesai' ? 'bg-success' : 'bg-[#4a3728]' }}" style="width: {{ $digitalProgressPct }}%;"></div>
+                            <div class="relative transition-all duration-300 {{ $isDigitalOverlay ? 'blur-[3px] opacity-45 pointer-events-none' : '' }}">
+                                <div class="absolute top-3.5 left-[12.5%] right-[12.5%] h-0.5 bg-border-medium">
+                                    <div class="h-full transition-all duration-500 {{ $transaksi->order_status === 'selesai' ? 'bg-success' : 'bg-[#4a3728]' }}" style="width: {{ $digitalProgressPct }}%;"></div>
+                                </div>
+                                <div class="relative grid grid-cols-4 gap-1 text-center">
+                                    @foreach($digitalSteps as $key => $stepLabel)
+                                        @php
+                                            $idx = array_search($key, $digitalStepKeys, true);
+                                            $dCompleted = $digitalStepIdx !== false && $idx < $digitalStepIdx;
+                                            $dCurrent = $digitalStepIdx !== false && $idx === $digitalStepIdx;
+                                            $dCircle = $key === 'selesai' && $dCurrent ? 'bg-success ring-4 ring-success/20 text-white' : ($dCurrent ? 'bg-[#4a3728] ring-4 ring-[#4a3728]/20 text-white' : ($dCompleted ? 'bg-[#4a3728] text-white' : 'bg-white border-2 border-border-medium text-text-light'));
+                                            $dText = $key === 'selesai' && $dCurrent ? 'text-success font-extrabold' : ($dCurrent ? 'text-[#4a3728] font-extrabold' : ($dCompleted ? 'text-[#4a3728] font-semibold' : 'text-text-light font-medium'));
+                                        @endphp
+                                        <div class="flex flex-col items-center">
+                                            <span class="w-6 h-6 rounded-full inline-flex items-center justify-center text-[10px] transition-all {{ $dCircle }}">
+                                                @if($dCompleted || ($dCurrent && $key === 'selesai'))
+                                                    <i class="fa-solid fa-check"></i>
+                                                @elseif($dCurrent)
+                                                    <span class="w-2 h-2 rounded-full bg-white"></span>
+                                                @else
+                                                    <span class="w-1.5 h-1.5 rounded-full bg-border-medium"></span>
+                                                @endif
+                                            </span>
+                                            <span class="mt-2 text-[11px] sm:text-xs leading-tight {{ $dText }}">{{ $stepLabel }}</span>
+                                        </div>
+                                    @endforeach
+                                </div>
                             </div>
-                            <div class="relative grid grid-cols-5 gap-1 text-center">
-                                @foreach($steps as $key => $stepLabel)
-                                    @php
-                                        $idx = array_search($key, $stepKeys, true);
-                                        $dCompleted = $currentStepIndex !== false && $idx < $currentStepIndex;
-                                        $dCurrent = $currentStepIndex !== false && $idx === $currentStepIndex;
-                                        $dCircle = $key === 'selesai' && $dCurrent ? 'bg-success ring-4 ring-success/20 text-white' : ($dCurrent ? 'bg-[#4a3728] ring-4 ring-[#4a3728]/20 text-white' : ($dCompleted ? 'bg-[#4a3728] text-white' : 'bg-white border-2 border-border-medium text-text-light'));
-                                        $dText = $key === 'selesai' && $dCurrent ? 'text-success font-extrabold' : ($dCurrent ? 'text-[#4a3728] font-extrabold' : ($dCompleted ? 'text-[#4a3728] font-semibold' : 'text-text-light font-medium'));
-                                    @endphp
-                                    <div class="flex flex-col items-center">
-                                        <span class="w-6 h-6 rounded-full inline-flex items-center justify-center text-[10px] transition-all {{ $dCircle }}">
-                                            @if($dCompleted || ($dCurrent && $key === 'selesai'))
-                                                <i class="fa-solid fa-check"></i>
-                                            @elseif($dCurrent)
-                                                <span class="w-2 h-2 rounded-full bg-white"></span>
-                                            @else
-                                                <span class="w-1.5 h-1.5 rounded-full bg-border-medium"></span>
-                                            @endif
-                                        </span>
-                                        <span class="mt-2 text-[10px] sm:text-xs leading-tight {{ $dText }}">{{ $stepLabel }}</span>
-                                    </div>
-                                @endforeach
-                            </div>
-                        </div>
-                    </div>
-                @endif
 
-                @if($transaksi->payment_status === 'pending' && $transaksi->order_status !== 'ditolak' && $transaksi->snap_token)
-                    <div class="bg-amber-50 border border-amber-200 text-amber-900 p-4 rounded-lg text-sm mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div>
-                            <strong>Menunggu Verifikasi Pembayaran Digital</strong><br>
-                            <span>Jika Anda belum menyelesaikan pembayaran Midtrans, klik tombol di samping.</span>
+                            @if($isDigitalUnpaidLock)
+                                <div class="absolute inset-0 flex items-center justify-center z-10">
+                                    <span class="bg-white/95 border border-amber-300 text-amber-900 shadow-sm py-1.5 px-4 rounded-full text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap">
+                                        <i class="fa-solid fa-clock text-amber-600 text-[11px]"></i> Menunggu Pembayaran
+                                    </span>
+                                </div>
+                            @elseif($isDigitalWaitingConfirm)
+                                <div class="absolute inset-0 flex items-center justify-center z-10">
+                                    <span class="bg-[#4a3728] border border-[#4a3728] text-white shadow-md py-1.5 px-4 rounded-full text-xs font-bold inline-flex items-center gap-2 whitespace-nowrap">
+                                        <i class="fa-solid fa-circle-notch fa-spin text-[#f3dcc4] text-[11px]"></i> Menunggu Konfirmasi
+                                    </span>
+                                </div>
+                            @endif
                         </div>
-                        <button type="button" onclick="openSnapPopup()" class="bg-[#4a3728] text-white border-none py-2.5 px-4 rounded-lg font-bold cursor-pointer hover:bg-[#3a2a1e] transition whitespace-nowrap">
-                            <i class="fa-solid fa-qrcode"></i> Bayar Sekarang
-                        </button>
                     </div>
                 @endif
             @endif
@@ -325,14 +375,50 @@
                 </div>
             @endif
 
-            <div class="flex justify-between items-center text-lg font-bold pt-2 border-t-2 border-border-light">
-                <span>Total Tagihan</span>
-                <span class="{{ $transaksi->order_status === 'ditolak' ? 'text-text-light' : 'text-danger' }}">Rp {{ number_format($transaksi->total_amount, 0, ',', '.') }}</span>
-            </div>
+            @if($transaksi->payment_status === 'success')
+                <div class="flex justify-between items-center gap-2 pt-3 border-t-2 border-border-light">
+                    <span class="text-base sm:text-lg font-bold text-text-dark">Total Bayar</span>
+                    <span class="text-lg font-extrabold text-success whitespace-nowrap">Rp {{ number_format($transaksi->total_amount, 0, ',', '.') }}</span>
+                </div>
+            @else
+                <div class="flex justify-between items-center text-lg font-bold pt-2 border-t-2 border-border-light">
+                    <span>Total Tagihan</span>
+                    <span class="{{ $transaksi->order_status === 'ditolak' ? 'text-text-light' : 'text-danger' }}">Rp {{ number_format($transaksi->total_amount, 0, ',', '.') }}</span>
+                </div>
+            @endif
         </div>
 
+        @if(!in_array($transaksi->order_status, ['selesai', 'ditolak'], true) && !empty($vapidPublicKey))
+            <!-- Popup Opt-In Web Push: turun halus dari atas, ukuran ringkas, hilang setelah pelanggan memilih -->
+            <div id="qr-push-modal" class="hidden alfazza-live-notif fixed top-4 left-1/2 z-[2500] w-[92%] max-w-sm">
+                <div class="bg-white rounded-2xl shadow-2xl border-2 border-[#4a3728]/25 overflow-hidden">
+                    <div class="p-3.5 flex items-start gap-3">
+                        <div id="qr-push-modal-bell" class="w-9 h-9 rounded-full bg-[#4a3728] text-[#f3dcc4] shrink-0 flex items-center justify-center shadow-xs mt-0.5">
+                            <i class="fa-solid fa-bell text-sm alfazza-header-bell-wiggle"></i>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <div class="font-extrabold text-sm text-[#4a3728] leading-snug">Notifikasi Status Pesanan</div>
+                            <p id="qr-push-info" class="text-xs text-text-medium m-0 mt-0.5 leading-relaxed">
+                                Dapatkan kabar langsung saat pesanan diproses atau siap disajikan.
+                            </p>
+                            <div class="mt-3 flex items-center gap-2">
+                                <button type="button" id="btn-enable-push"
+                                        class="flex-1 py-1.5 px-3 rounded-lg font-bold text-xs bg-[#4a3728] text-white border-none cursor-pointer hover:bg-[#3a2a1e] transition whitespace-nowrap">
+                                    <i class="fa-solid fa-bell mr-1"></i> Aktifkan Notifikasi
+                                </button>
+                                <button type="button" id="btn-dismiss-push"
+                                        class="py-1.5 px-3 rounded-lg font-semibold text-xs bg-transparent text-text-medium border border-border-medium cursor-pointer hover:bg-bg-light transition whitespace-nowrap">
+                                    Nanti Saja
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        @endif
+
         <div class="flex flex-col sm:flex-row gap-3 justify-center">
-            @if($transaksi->order_status !== 'ditolak')
+            @if(!in_array($transaksi->order_status, ['selesai', 'ditolak'], true))
                 <a href="{{ route('order.status', ['invoice' => $transaksi->invoice_number, 'token' => $transaksi->token]) }}" class="text-center py-3 px-6 rounded-lg font-bold bg-[#4a3728] border-2 border-[#4a3728] text-white no-underline hover:bg-[#3a2a1e] hover:border-[#3a2a1e] transition">
                     <i class="fa-solid fa-rotate mr-1"></i> Perbarui Status
                 </a>
@@ -441,48 +527,177 @@
                 };
 
                 let sharedAudioCtx = null;
+                let audioUnlocked = false;
+                let pendingChimeReplay = false;
+                let cachedChimeWavUrl = null;
+
+                // Bangun audio WAV sekali saja di memori sebagai cadangan langsung jika AudioContext masih suspended
+                function getChimeWavUrl() {
+                    if (cachedChimeWavUrl) return cachedChimeWavUrl;
+                    try {
+                        const sampleRate = 22050;
+                        const duration = 1.15;
+                        const numSamples = Math.floor(sampleRate * duration);
+                        const buffer = new ArrayBuffer(44 + numSamples * 2);
+                        const view = new DataView(buffer);
+                        const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+                        writeStr(0, 'RIFF');
+                        view.setUint32(4, 36 + numSamples * 2, true);
+                        writeStr(8, 'WAVE');
+                        writeStr(12, 'fmt ');
+                        view.setUint32(16, 16, true);
+                        view.setUint16(20, 1, true);
+                        view.setUint16(22, 1, true);
+                        view.setUint32(24, sampleRate, true);
+                        view.setUint32(28, sampleRate * 2, true);
+                        view.setUint16(32, 2, true);
+                        view.setUint16(34, 16, true);
+                        writeStr(36, 'data');
+                        view.setUint32(40, numSamples * 2, true);
+
+                        const notes = [
+                            { freq: 1046.50, start: 0.00, dur: 0.24 },
+                            { freq: 1318.51, start: 0.12, dur: 0.24 },
+                            { freq: 1567.98, start: 0.24, dur: 0.30 },
+                            { freq: 2093.00, start: 0.36, dur: 0.42 },
+                            { freq: 1567.98, start: 0.62, dur: 0.24 },
+                            { freq: 2093.00, start: 0.74, dur: 0.40 }
+                        ];
+
+                        for (let i = 0; i < numSamples; i++) {
+                            const t = i / sampleRate;
+                            let sample = 0;
+                            for (const n of notes) {
+                                if (t >= n.start && t <= n.start + n.dur) {
+                                    const dt = t - n.start;
+                                    const env = Math.min(1, dt / 0.01) * Math.exp(-dt * 4.5);
+                                    sample += Math.sin(2 * Math.PI * n.freq * dt) * env * 0.55;
+                                }
+                            }
+                            const clamped = Math.max(-1, Math.min(1, sample));
+                            view.setInt16(44 + i * 2, clamped * 32767, true);
+                        }
+                        cachedChimeWavUrl = URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
+                    } catch (_) {}
+                    return cachedChimeWavUrl;
+                }
 
                 function unlockAlertAudio() {
                     try {
                         const AudioCtx = window.AudioContext || window.webkitAudioContext;
                         if (!AudioCtx) return;
                         if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
-                        if (sharedAudioCtx.state === 'suspended') {
-                            sharedAudioCtx.resume().catch(() => {});
+                        const ctx = sharedAudioCtx;
+                        const finishUnlock = () => {
+                            try {
+                                const buf = ctx.createBuffer(1, 1, 22050);
+                                const src = ctx.createBufferSource();
+                                src.buffer = buf;
+                                src.connect(ctx.destination);
+                                src.start(0);
+                            } catch (_) {}
+                            if (ctx.state === 'running') {
+                                audioUnlocked = true;
+                                ['pointerdown', 'touchend', 'click', 'keydown'].forEach((ev) => {
+                                    document.removeEventListener(ev, unlockAlertAudio);
+                                });
+                                if (pendingChimeReplay) {
+                                    pendingChimeReplay = false;
+                                    playGentleChime();
+                                }
+                            }
+                        };
+                        if (ctx.state === 'suspended') {
+                            ctx.resume().then(finishUnlock).catch(() => {});
+                        } else {
+                            finishUnlock();
                         }
                     } catch (e) {}
                 }
 
-                document.addEventListener('pointerdown', unlockAlertAudio, { once: true });
-                document.addEventListener('keydown', unlockAlertAudio, { once: true });
+                // Coba langsung aktifkan audio saat halaman dibuka (sering berhasil pada navigasi same-origin)
+                unlockAlertAudio();
+                ['pointerdown', 'touchend', 'click', 'keydown'].forEach((ev) => {
+                    document.addEventListener(ev, unlockAlertAudio, { passive: true });
+                });
 
-                function playGentleChime() {
+                async function playGentleChime() {
                     try {
                         const AudioCtx = window.AudioContext || window.webkitAudioContext;
-                        if (!AudioCtx) return;
-                        if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
-                        if (sharedAudioCtx.state === 'suspended') {
-                            sharedAudioCtx.resume().catch(() => {});
-                        }
-                        const ctx = sharedAudioCtx;
-                        const now = ctx.currentTime;
-                        const compressor = ctx.createDynamicsCompressor();
-                        compressor.connect(ctx.destination);
+                        if (AudioCtx) {
+                            if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
+                            const ctx = sharedAudioCtx;
+                            if (ctx.state === 'suspended') {
+                                try { await ctx.resume(); } catch (_) {}
+                            }
+                            if (ctx.state === 'running') {
+                                const now = ctx.currentTime + 0.02;
 
-                        [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
-                            const startAt = now + i * 0.13;
-                            const osc = ctx.createOscillator();
-                            const gain = ctx.createGain();
-                            osc.type = 'triangle';
-                            osc.frequency.setValueAtTime(freq, startAt);
-                            gain.gain.setValueAtTime(0.001, startAt);
-                            gain.gain.linearRampToValueAtTime(0.95, startAt + 0.015);
-                            gain.gain.exponentialRampToValueAtTime(0.001, startAt + 0.55);
-                            osc.connect(gain);
-                            gain.connect(compressor);
-                            osc.start(startAt);
-                            osc.stop(startAt + 0.56);
-                        });
+                                // Limiter / maximizer agar suara terdengar lantang & jernih di speaker HP
+                                const compressor = ctx.createDynamicsCompressor();
+                                compressor.threshold.setValueAtTime(-18, now);
+                                compressor.knee.setValueAtTime(6, now);
+                                compressor.ratio.setValueAtTime(12, now);
+                                compressor.attack.setValueAtTime(0.003, now);
+                                compressor.release.setValueAtTime(0.15, now);
+
+                                const masterGain = ctx.createGain();
+                                masterGain.gain.setValueAtTime(1.6, now);
+                                compressor.connect(masterGain);
+                                masterGain.connect(ctx.destination);
+
+                                // 2 rangkaian nada cerah di rentang frekuensi optimal speaker HP (1kHz–2.6kHz)
+                                const notes = [
+                                    { freq: 1046.50, delay: 0.00, dur: 0.28 },
+                                    { freq: 1318.51, delay: 0.12, dur: 0.28 },
+                                    { freq: 1567.98, delay: 0.24, dur: 0.36 },
+                                    { freq: 2093.00, delay: 0.36, dur: 0.55 },
+                                    { freq: 1567.98, delay: 0.68, dur: 0.28 },
+                                    { freq: 2093.00, delay: 0.80, dur: 0.65 }
+                                ];
+
+                                notes.forEach((n) => {
+                                    const startAt = now + n.delay;
+                                    const osc1 = ctx.createOscillator();
+                                    const gain1 = ctx.createGain();
+                                    osc1.type = 'sawtooth';
+                                    osc1.frequency.setValueAtTime(n.freq, startAt);
+                                    gain1.gain.setValueAtTime(0.001, startAt);
+                                    gain1.gain.linearRampToValueAtTime(0.65, startAt + 0.01);
+                                    gain1.gain.exponentialRampToValueAtTime(0.001, startAt + n.dur);
+                                    osc1.connect(gain1);
+                                    gain1.connect(compressor);
+                                    osc1.start(startAt);
+                                    osc1.stop(startAt + n.dur + 0.02);
+
+                                    const osc2 = ctx.createOscillator();
+                                    const gain2 = ctx.createGain();
+                                    osc2.type = 'triangle';
+                                    osc2.frequency.setValueAtTime(n.freq, startAt);
+                                    gain2.gain.setValueAtTime(0.001, startAt);
+                                    gain2.gain.linearRampToValueAtTime(1.0, startAt + 0.01);
+                                    gain2.gain.exponentialRampToValueAtTime(0.001, startAt + n.dur);
+                                    osc2.connect(gain2);
+                                    gain2.connect(compressor);
+                                    osc2.start(startAt);
+                                    osc2.stop(startAt + n.dur + 0.02);
+                                });
+                                return;
+                            }
+                        }
+
+                        // Fallback langsung via HTML5 Audio WAV agar tetap berbunyi otomatis tanpa menunggu klik jika diizinkan browser
+                        const wavUrl = getChimeWavUrl();
+                        if (wavUrl) {
+                            const audioEl = new Audio(wavUrl);
+                            audioEl.volume = 1.0;
+                            try {
+                                await audioEl.play();
+                                return;
+                            } catch (_) {}
+                        }
+
+                        pendingChimeReplay = true;
                     } catch (e) {}
                 }
 
@@ -533,7 +748,7 @@
                     wrapper.addEventListener('click', () => wrapper.remove());
                     document.body.appendChild(wrapper);
 
-                    if (navigator.vibrate) navigator.vibrate([90, 50, 90]);
+                    if (navigator.vibrate) navigator.vibrate([180, 70, 180, 70, 220]);
                     playGentleChime();
 
                     setTimeout(() => {
@@ -585,6 +800,13 @@
                             await refreshStatusDomInPlace();
                             showLiveNotification(themeKey, data.message);
 
+                            if (lastOrderStatus === 'selesai' || lastOrderStatus === 'ditolak') {
+                                const headerBell = document.getElementById('btn-header-push-bell');
+                                if (headerBell) headerBell.remove();
+                                const pushModal = document.getElementById('qr-push-modal');
+                                if (pushModal) pushModal.remove();
+                            }
+
                             const isTerminal = (lastOrderStatus === 'selesai' || lastOrderStatus === 'ditolak') && lastPaymentStatus !== 'pending';
                             if (isTerminal) {
                                 clearInterval(pollTimer);
@@ -611,6 +833,9 @@
                 const vapidPublicKey = @json($vapidPublicKey);
                 const subscribeUrl = @json(route('order.status.push.subscribe', ['invoice' => $transaksi->invoice_number, 'token' => $transaksi->token]));
                 const orderPushKey = 'alfazza_push_sub_' + @json($transaksi->invoice_number);
+                const orderDismissKey = 'alfazza_push_dismissed_' + @json($transaksi->invoice_number);
+                const orderBellOpenedKey = 'alfazza_push_bell_opened_' + @json($transaksi->invoice_number);
+                const orderDotHiddenKey = 'alfazza_push_dot_hidden_' + @json($transaksi->invoice_number);
 
                 function urlBase64ToUint8Array(base64String) {
                     const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
@@ -633,85 +858,150 @@
                     );
                 }
 
-                function renderPushState(state, customMsg) {
-                    const box = document.getElementById('qr-push-box');
-                    const info = document.getElementById('qr-push-info');
-                    const btn = document.getElementById('btn-enable-push');
-                    if (!box || !info || !btn) return;
-
-                    if (state === 'unsupported') {
-                        btn.classList.add('hidden');
-                        info.innerHTML = `<span class="text-text-light"><i class="fa-solid fa-circle-info mr-1"></i> ${customMsg || 'Browser ini belum mendukung Web Push — halaman tetap memperbarui status otomatis tiap 10 detik.'}</span>`;
-                    } else if (state === 'denied') {
-                        btn.disabled = true;
-                        btn.className = 'shrink-0 py-2 px-3.5 rounded-lg font-semibold text-xs bg-gray-200 text-text-muted border-none cursor-not-allowed whitespace-nowrap';
-                        btn.innerHTML = '<i class="fa-solid fa-bell-slash mr-1"></i> Izin Ditolak';
-                        info.innerHTML = `<strong class="text-text-dark block mb-0.5">Notifikasi Dinonaktifkan</strong><span>Izin notifikasi ditolak di browser. Pembaruan otomatis di halaman ini tetap berjalan normal.</span>`;
-                    } else if (state === 'subscribed') {
-                        btn.classList.add('hidden');
-                        info.innerHTML = `<strong class="text-green-800 block mb-0.5"><i class="fa-solid fa-circle-check mr-1"></i> Notifikasi Pesanan Aktif</strong><span>Kami akan mengirim notifikasi saat pesanan diproses, siap disajikan, selesai, atau dibatalkan.</span>`;
-                    } else if (state === 'loading') {
-                        btn.disabled = true;
-                        btn.classList.add('opacity-75', 'cursor-wait');
-                        btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin mr-1"></i> Mengaktifkan...';
-                    } else {
-                        btn.disabled = false;
-                        btn.className = 'shrink-0 py-2 px-4 rounded-lg font-bold text-xs bg-[#4a3728] text-white border-none cursor-pointer hover:bg-[#3a2a1e] transition whitespace-nowrap';
-                        btn.innerHTML = '<i class="fa-solid fa-bell mr-1"></i> Aktifkan Notifikasi';
-                        if (customMsg) {
-                            info.innerHTML = `<strong class="text-[#4a3728] block mb-0.5">Notifikasi Status Pesanan</strong><span>${customMsg}</span>`;
-                        }
+                function showHeaderBell() {
+                    const headerBell = document.getElementById('btn-header-push-bell');
+                    if (!headerBell) return;
+                    headerBell.classList.remove('hidden');
+                    headerBell.classList.add('inline-flex');
+                    const dot = document.getElementById('header-push-bell-dot');
+                    if (dot) {
+                        dot.classList.toggle('hidden', localStorage.getItem(orderDotHiddenKey) === '1');
                     }
                 }
 
+                function hideHeaderBell() {
+                    const headerBell = document.getElementById('btn-header-push-bell');
+                    if (!headerBell) return;
+                    headerBell.classList.add('hidden');
+                    headerBell.classList.remove('inline-flex');
+                }
+
+                function openPushModal() {
+                    const modal = document.getElementById('qr-push-modal');
+                    if (!modal) return;
+                    hideHeaderBell();
+                    modal.classList.remove('hidden');
+                }
+
+                function closePushModal() {
+                    const modal = document.getElementById('qr-push-modal');
+                    if (!modal) return;
+                    modal.classList.add('hidden');
+                }
+
+                function animateBellToHeader() {
+                    const modalBell = document.getElementById('qr-push-modal-bell');
+                    const headerBell = document.getElementById('btn-header-push-bell');
+
+                    if (!modalBell || !headerBell || typeof modalBell.animate !== 'function') {
+                        closePushModal();
+                        showHeaderBell();
+                        return;
+                    }
+
+                    const startRect = modalBell.getBoundingClientRect();
+                    showHeaderBell();
+                    headerBell.style.opacity = '0';
+                    const endRect = headerBell.getBoundingClientRect();
+
+                    const flyer = document.createElement('div');
+                    flyer.className = 'fixed z-[2600] w-9 h-9 rounded-full bg-[#4a3728] text-[#f3dcc4] flex items-center justify-center shadow-lg border border-primary-brown/50 pointer-events-none';
+                    flyer.innerHTML = '<i class="fa-solid fa-bell text-sm"></i>';
+                    flyer.style.left = startRect.left + 'px';
+                    flyer.style.top = startRect.top + 'px';
+                    document.body.appendChild(flyer);
+
+                    closePushModal();
+
+                    const dx = endRect.left - startRect.left;
+                    const dy = endRect.top - startRect.top;
+
+                    const anim = flyer.animate([
+                        { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 },
+                        { transform: `translate3d(${dx * 0.5}px, ${dy * 0.5 - 16}px, 0) scale(1.12)`, opacity: 1, offset: 0.5 },
+                        { transform: `translate3d(${dx}px, ${dy}px, 0) scale(1)`, opacity: 1 }
+                    ], {
+                        duration: 460,
+                        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                        fill: 'forwards'
+                    });
+
+                    anim.onfinish = () => {
+                        flyer.remove();
+                        headerBell.style.opacity = '';
+                        headerBell.animate([
+                            { transform: 'scale(1)' },
+                            { transform: 'scale(1.22)' },
+                            { transform: 'scale(1)' }
+                        ], { duration: 260, easing: 'ease-out' });
+                    };
+                }
+
                 async function syncPushUi() {
-                    const box = document.getElementById('qr-push-box');
-                    if (!box) return;
-
-                    if (!isPushSupported()) {
-                        renderPushState('unsupported');
+                    const modal = document.getElementById('qr-push-modal');
+                    if (!modal) {
+                        hideHeaderBell();
                         return;
                     }
 
-                    if (Notification.permission === 'denied') {
-                        renderPushState('denied');
+                    if (!isPushSupported() || Notification.permission === 'denied') {
+                        closePushModal();
+                        hideHeaderBell();
                         return;
                     }
 
-                    if (Notification.permission === 'granted' && localStorage.getItem(orderPushKey) === '1') {
-                        try {
-                            const reg = await navigator.serviceWorker.getRegistration('/sw-order-push.js');
-                            const sub = reg ? await reg.pushManager.getSubscription() : null;
-                            if (sub) {
-                                renderPushState('subscribed');
-                                return;
-                            }
-                        } catch (_) {
-                            // Abaikan jika gagal mengecek registrasi
-                        }
+                    if (localStorage.getItem(orderPushKey) === '1') {
+                        closePushModal();
+                        hideHeaderBell();
+                        return;
                     }
 
-                    renderPushState('idle');
+                    if (localStorage.getItem(orderDismissKey) === '1') {
+                        closePushModal();
+                        showHeaderBell();
+                        return;
+                    }
+
+                    openPushModal();
                 }
 
                 window.syncAlFazzaPushUi = syncPushUi;
 
                 document.addEventListener('click', async function (e) {
+                    if (e.target.closest('#btn-header-push-bell')) {
+                        localStorage.setItem(orderBellOpenedKey, '1');
+                        localStorage.removeItem(orderDismissKey);
+                        openPushModal();
+                        return;
+                    }
+
+                    if (e.target.closest('#btn-dismiss-push')) {
+                        if (localStorage.getItem(orderBellOpenedKey) === '1') {
+                            localStorage.setItem(orderDotHiddenKey, '1');
+                        }
+                        localStorage.setItem(orderDismissKey, '1');
+                        animateBellToHeader();
+                        return;
+                    }
+
                     const btn = e.target.closest('#btn-enable-push');
                     if (!btn || btn.disabled) return;
 
                     if (!isPushSupported()) {
-                        renderPushState('unsupported');
+                        closePushModal();
                         return;
                     }
 
-                    renderPushState('loading');
+                    btn.disabled = true;
+                    btn.classList.add('opacity-75', 'cursor-wait');
+                    btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin mr-1.5"></i> Mengaktifkan...';
 
                     try {
                         // Izin hanya diminta saat tombol "Aktifkan Notifikasi" diklik
                         const permission = await Notification.requestPermission();
                         if (permission !== 'granted') {
-                            renderPushState(permission === 'denied' ? 'denied' : 'idle');
+                            localStorage.setItem(orderDismissKey, '1');
+                            closePushModal();
                             return;
                         }
 
@@ -742,10 +1032,11 @@
                         }
 
                         localStorage.setItem(orderPushKey, '1');
-                        renderPushState('subscribed');
+                        closePushModal();
                     } catch (err) {
                         console.warn('Aktivasi Web Push gagal:', err);
-                        renderPushState('idle', 'Belum berhasil mengaktifkan notifikasi. Anda tetap dapat memantau status di halaman ini.');
+                        localStorage.setItem(orderDismissKey, '1');
+                        closePushModal();
                     }
                 });
 
@@ -757,5 +1048,24 @@
             })();
         </script>
     @endif
+    <script>
+        (function () {
+            const storageKey = 'alfazza_active_order_' + @json($tableSlug ?? 'meja-01');
+            const isTerminal = @json(($transaksi->order_status === 'ditolak') || ($transaksi->order_status === 'selesai' && $transaksi->payment_status === 'success'));
+            try {
+                if (isTerminal) {
+                    localStorage.removeItem(storageKey);
+                } else {
+                    localStorage.setItem(storageKey, JSON.stringify({
+                        invoice: @json($transaksi->invoice_number),
+                        short_code: @json($transaksi->short_code),
+                        customer_name: @json($transaksi->customer_name),
+                        status_url: @json(route('order.status', ['invoice' => $transaksi->invoice_number, 'token' => $transaksi->token])),
+                        check_url: @json(route('order.status.check', ['invoice' => $transaksi->invoice_number, 'token' => $transaksi->token]))
+                    }));
+                }
+            } catch (_) {}
+        })();
+    </script>
 </body>
 </html>
