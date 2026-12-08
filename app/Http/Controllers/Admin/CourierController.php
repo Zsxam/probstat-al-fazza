@@ -35,6 +35,7 @@ class CourierController extends Controller
             'name' => 'required|string|max:100',
             'email' => 'required|email|max:150|unique:users,email',
             'phone' => ['required', 'string', 'regex:/^[0-9]{10,15}$/'],
+            'vehicle_type' => 'required|in:motor,mobil',
             'password' => 'required|string|min:6|max:100',
             'is_active' => 'nullable|boolean',
         ], [
@@ -46,6 +47,7 @@ class CourierController extends Controller
             'name' => $validated['name'],
             'email' => $validated['email'],
             'phone' => $validated['phone'],
+            'vehicle_type' => $validated['vehicle_type'],
             'password' => Hash::make($validated['password']),
             'role' => 'kurir',
             'is_active' => $request->boolean('is_active', true),
@@ -68,6 +70,7 @@ class CourierController extends Controller
             'name' => 'required|string|max:100',
             'email' => ['required', 'email', 'max:150', Rule::unique('users', 'email')->ignore($courier->id)],
             'phone' => ['required', 'string', 'regex:/^[0-9]{10,15}$/'],
+            'vehicle_type' => 'required|in:motor,mobil',
             'password' => 'nullable|string|min:6|max:100',
             'is_active' => 'nullable|boolean',
         ], [
@@ -78,6 +81,7 @@ class CourierController extends Controller
             'name' => $validated['name'],
             'email' => $validated['email'],
             'phone' => $validated['phone'],
+            'vehicle_type' => $validated['vehicle_type'],
             'is_active' => $request->boolean('is_active', false),
         ];
 

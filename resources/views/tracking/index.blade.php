@@ -20,8 +20,20 @@
     @if($notFound)
         <div class="mb-5">
             <a href="{{ route('tracking.index') }}" class="inline-flex items-center gap-2 text-sm font-bold text-primary-brown hover:text-dark-brown no-underline">
-                <i class="fa-solid fa-arrow-left"></i> Kembali ke Draft Pesanan
+                <i class="fa-solid fa-arrow-left"></i> Kembali ke Lacak &amp; Draft Pesanan
             </a>
+        </div>
+        <!-- Kotak Pencarian Ulang -->
+        <div class="bg-white rounded-2xl p-5 md:p-6 shadow-xs border border-border-cream mb-5">
+            <form action="{{ route('tracking.index') }}" method="GET" class="flex flex-col sm:flex-row gap-3">
+                <div class="relative flex-1">
+                    <i class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-text-light"></i>
+                    <input type="text" name="invoice" value="{{ $query }}" placeholder="Masukkan No. Invoice (ALF-... / CST-...) atau Kode QR (MRK-01)..." required class="w-full pl-11 pr-4 py-3 border-2 border-border-medium rounded-xl text-sm md:text-base outline-none focus:border-primary-brown transition">
+                </div>
+                <button type="submit" class="bg-primary-brown text-white px-6 py-3 rounded-xl font-bold text-sm md:text-base border-none cursor-pointer hover:bg-dark-brown transition flex items-center justify-center gap-2 shadow-xs">
+                    <i class="fa-solid fa-route"></i> Lacak Lagi
+                </button>
+            </form>
         </div>
         <div class="bg-bg-danger-light border-l-4 border-danger text-text-danger-dark p-6 rounded-xl shadow-sm text-center">
             <i class="fa-solid fa-circle-exclamation text-4xl mb-3"></i>
@@ -31,7 +43,7 @@
     @elseif($transaction && $trackingPayload)
         <div class="mb-5">
             <a href="{{ route('tracking.index') }}" class="inline-flex items-center gap-2 text-sm font-bold text-primary-brown hover:text-dark-brown no-underline bg-white px-4 py-2 rounded-xl border border-border-cream shadow-xs transition">
-                <i class="fa-solid fa-arrow-left"></i> Kembali ke Draft Pesanan
+                <i class="fa-solid fa-arrow-left"></i> Kembali ke Lacak &amp; Draft Pesanan
             </a>
         </div>
         <!-- Live Tracking Dashboard -->
@@ -321,13 +333,43 @@
             </div>
         </div>
     @else
-        <!-- Daftar Draft Pesanan Pelanggan -->
-        <div class="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <!-- Hybrid Tracking: 1. Kotak Pencarian Manual (selalu tersedia meski cache terhapus / beda perangkat) -->
+        <div class="bg-white rounded-2xl p-6 md:p-8 shadow-[0_4px_20px_rgba(166,124,82,0.1)] border border-border-cream mb-8">
+            <div class="text-center mb-5">
+                <span class="inline-flex items-center gap-2 bg-bg-warning-light text-text-warning-dark px-3.5 py-1 rounded-full text-xs font-bold mb-2.5">
+                    <i class="fa-solid fa-location-crosshairs"></i> LIVE ORDER TRACKING &amp; SAME-DAY MAP
+                </span>
+                <h1 class="text-2xl md:text-3xl font-extrabold text-dark-brown m-0 mb-1.5">Lacak Pesanan Anda</h1>
+                <p class="text-text-muted text-xs md:text-sm m-0">
+                    Masukkan Nomor Invoice (<strong>ALF-...</strong> / <strong>CST-...</strong> / <strong>QR-...</strong>) atau Kode Pendek QR (misal: <strong>MRK-01</strong>) dari email/struk Anda.
+                </p>
+            </div>
+
+            <form action="{{ route('tracking.index') }}" method="GET" class="flex flex-col sm:flex-row gap-3 max-w-2xl mx-auto">
+                <div class="relative flex-1">
+                    <i class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-text-light"></i>
+                    <input
+                        type="text"
+                        name="invoice"
+                        value="{{ $query }}"
+                        placeholder="Masukkan No. Invoice atau Kode Pesanan QR..."
+                        required
+                        class="w-full pl-11 pr-4 py-3.5 border-2 border-border-medium rounded-xl text-sm md:text-base outline-none focus:border-primary-brown transition"
+                    >
+                </div>
+                <button type="submit" class="bg-primary-brown text-white px-7 py-3.5 rounded-xl font-bold text-sm md:text-base border-none cursor-pointer hover:bg-dark-brown transition flex items-center justify-center gap-2 shadow-xs">
+                    <i class="fa-solid fa-route"></i> Lacak Sekarang
+                </button>
+            </form>
+        </div>
+
+        <!-- Hybrid Tracking: 2. Daftar Draft Pesanan Aktif di Perangkat Ini (localStorage) -->
+        <div class="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-                <h1 class="text-2xl md:text-3xl font-extrabold text-dark-brown m-0 flex items-center gap-2.5">
-                    <i class="fa-solid fa-receipt text-primary-brown"></i> Draft Pesanan
-                </h1>
-                <p class="text-sm text-text-muted m-0 mt-1">Daftar pesanan aktif Anda yang sedang diproses atau menunggu pembayaran.</p>
+                <h2 class="text-xl md:text-2xl font-extrabold text-dark-brown m-0 flex items-center gap-2.5">
+                    <i class="fa-solid fa-receipt text-primary-brown"></i> Draft Pesanan di Perangkat Ini
+                </h2>
+                <p class="text-xs md:text-sm text-text-muted m-0 mt-1">Akses cepat 1-klik untuk pesanan aktif yang dibuat dari browser ini (jika data browser terhapus, gunakan kotak pencarian di atas).</p>
             </div>
         </div>
 
@@ -338,13 +380,13 @@
 
         <div id="draft-orders-list" class="hidden space-y-4"></div>
 
-        <div id="draft-orders-empty" class="hidden bg-white rounded-2xl p-10 border border-border-cream shadow-sm text-center">
-            <div class="w-14 h-14 rounded-full bg-bg-cream text-primary-brown flex items-center justify-center text-2xl mx-auto mb-3">
+        <div id="draft-orders-empty" class="hidden bg-white rounded-2xl p-8 border border-border-cream shadow-sm text-center">
+            <div class="w-12 h-12 rounded-full bg-bg-cream text-primary-brown flex items-center justify-center text-xl mx-auto mb-3">
                 <i class="fa-solid fa-bag-shopping"></i>
             </div>
-            <h3 class="text-lg font-bold text-dark-brown m-0 mb-1">Belum Ada Pesanan Aktif</h3>
-            <p class="text-sm text-text-muted m-0 mb-5">Semua pesanan Anda sudah selesai atau Anda belum membuat pesanan baru.</p>
-            <a href="/" class="inline-flex items-center gap-2 bg-primary-brown hover:bg-dark-brown text-white py-2.5 px-6 rounded-xl font-bold text-sm no-underline transition">
+            <h3 class="text-base font-bold text-dark-brown m-0 mb-1">Belum Ada Draft Pesanan di Browser Ini</h3>
+            <p class="text-xs md:text-sm text-text-muted m-0 mb-4">Punya pesanan dari perangkat lain atau cache browser baru dibersihkan? Cukup masukkan Nomor Invoice pada kotak pencarian di atas.</p>
+            <a href="/" class="inline-flex items-center gap-2 bg-primary-brown hover:bg-dark-brown text-white py-2 px-5 rounded-xl font-bold text-xs md:text-sm no-underline transition">
                 <i class="fa-solid fa-house"></i> Kembali ke Beranda
             </a>
         </div>
@@ -367,9 +409,12 @@
             return 'Rp ' + Number(num || 0).toLocaleString('id-ID');
         }
 
-        function getStatusMeta(orderStatus, paymentStatus) {
+        function getStatusMeta(orderStatus, paymentStatus, isPickup = false) {
             if (paymentStatus === 'pending' && orderStatus === 'baru') {
                 return { label: 'Menunggu Pembayaran', badge: 'bg-orange-100 text-orange-800', icon: 'fa-clock' };
+            }
+            if (orderStatus === 'dikirim' && isPickup) {
+                return { label: 'Siap Diambil di Toko', badge: 'bg-teal-100 text-teal-800', icon: 'fa-store' };
             }
             const map = {
                 baru: { label: 'Menunggu Konfirmasi', badge: 'bg-amber-100 text-amber-800', icon: 'fa-hourglass-half' },
@@ -449,13 +494,13 @@
             if (activeRows.length === 0) {
                 listEl.classList.add('hidden');
                 emptyEl.classList.remove('hidden');
-                const navItem = document.getElementById('nav-pantau-pesanan-item');
-                if (navItem) navItem.classList.add('hidden');
+                const navBadge = document.getElementById('nav-draft-badge');
+                if (navBadge) navBadge.classList.add('hidden');
                 return;
             }
 
             listEl.innerHTML = activeRows.map(({ item, live }) => {
-                const statusMeta = getStatusMeta(live?.order_status || 'baru', live?.payment_status || 'pending');
+                const statusMeta = getStatusMeta(live?.order_status || 'baru', live?.payment_status || 'pending', !!live?.is_pickup_order);
                 const payBadge = live?.payment_status === 'success'
                     ? '<span class="py-0.5 px-2.5 rounded-full text-xs font-bold bg-green-100 text-green-800 inline-flex items-center gap-1"><i class="fa-solid fa-circle-check text-[10px]"></i> Lunas</span>'
                     : '<span class="py-0.5 px-2.5 rounded-full text-xs font-bold bg-orange-100 text-orange-800 inline-flex items-center gap-1"><i class="fa-solid fa-clock text-[10px]"></i> Belum Lunas</span>';
@@ -526,22 +571,37 @@
     let lastRoutedKey = '';
     let lastRoadBounds = null;
 
+    const COURIER_IS_CAR = (INITIAL_DATA.courier?.vehicle_type === 'mobil');
+
     async function fetchOsrmRoad(fromLatLng, toLatLng) {
-        try {
-            const url = `https://router.project-osrm.org/route/v1/driving/${fromLatLng[1]},${fromLatLng[0]};${toLatLng[1]},${toLatLng[0]}?overview=full&geometries=geojson`;
-            const res = await fetch(url);
-            if (!res.ok) throw new Error('OSRM error');
-            const data = await res.json();
-            if (data.code === 'Ok' && data.routes && data.routes.length > 0) {
-                const r = data.routes[0];
-                return {
-                    points: r.geometry.coordinates.map(c => [c[1], c[0]]),
-                    distanceKm: (r.distance / 1000).toFixed(2),
-                    durationMin: Math.max(1, Math.ceil(r.duration / 60)),
-                };
+        const coords = `${fromLatLng[1]},${fromLatLng[0]};${toLatLng[1]},${toLatLng[0]}`;
+        const endpoints = COURIER_IS_CAR
+            ? [`https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson&alternatives=true`]
+            : [
+                `https://routing.openstreetmap.de/routed-bike/route/v1/driving/${coords}?overview=full&geometries=geojson&alternatives=true`,
+                `https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson&alternatives=true`
+            ];
+
+        for (const url of endpoints) {
+            try {
+                const res = await fetch(url);
+                if (!res.ok) continue;
+                const data = await res.json();
+                if (data.code === 'Ok' && Array.isArray(data.routes) && data.routes.length > 0) {
+                    const r = data.routes.reduce((a, b) => (b.distance < a.distance ? b : a));
+                    const kmNum = r.distance / 1000;
+                    const durationMin = COURIER_IS_CAR
+                        ? Math.max(1, Math.ceil(r.duration / 60))
+                        : Math.max(1, Math.ceil((kmNum / 24) * 60));
+                    return {
+                        points: r.geometry.coordinates.map(c => [c[1], c[0]]),
+                        distanceKm: kmNum.toFixed(2),
+                        durationMin: durationMin,
+                    };
+                }
+            } catch (err) {
+                console.warn('Routing fallback:', err);
             }
-        } catch (err) {
-            console.warn('OSRM tracking fallback:', err);
         }
         return { points: [fromLatLng, toLatLng], distanceKm: null, durationMin: null };
     }
@@ -629,7 +689,9 @@
         });
 
         const courierIcon = L.divIcon({
-            html: '<div style="background:#ef6c00;color:#fff;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 4px 14px rgba(239,108,0,0.5);font-size:18px;"><i class="fa-solid fa-motorcycle"></i></div>',
+            html: COURIER_IS_CAR
+                ? '<div style="background:#4f46e5;color:#fff;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 4px 14px rgba(79,70,229,0.5);font-size:18px;"><i class="fa-solid fa-car-side"></i></div>'
+                : '<div style="background:#ef6c00;color:#fff;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 4px 14px rgba(239,108,0,0.5);font-size:18px;"><i class="fa-solid fa-motorcycle"></i></div>',
             className: '',
             iconSize: [44, 44],
             iconAnchor: [22, 22]

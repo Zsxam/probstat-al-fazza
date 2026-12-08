@@ -6,7 +6,7 @@
         <p>Ada kabar baik! Status pesanan Anda untuk nomor invoice <strong>{{ $transaction->invoice_number }}</strong> telah diperbarui.</p>
         
         <div style="background: #fff3e0; border-left: 4px solid #ef6c00; padding: 15px; margin: 20px 0; border-radius: 0 8px 8px 0; font-weight: bold; font-size: 18px; text-transform: uppercase; color: #ef6c00;">
-            Status Baru: {{ $transaction->order_status }}
+            Status Baru: {{ ($transaction->order_status === 'dikirim' && ($transaction->shipping_method ?? '') === 'ambil_toko') ? 'Siap Diambil' : $transaction->order_status }}
         </div>
         
         <div style="background: #f1f1f1; padding: 15px; border-radius: 5px; margin-bottom: 20px; font-size: 14px;">

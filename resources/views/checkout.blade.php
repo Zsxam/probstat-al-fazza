@@ -400,47 +400,56 @@
             }
         }
 
-        function updateCheckoutDistancePreview(lat, lng) {
+        async function updateCheckoutDistancePreview(lat, lng) {
             const badge = document.getElementById('checkout-distance-badge');
             if (!badge) return;
 
-            // Gambar preview jalur jalan raya via OSRM + tampilkan jarak + hitung ongkir server
-            const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${STORE_POS[1]},${STORE_POS[0]};${lng},${lat}?overview=simplified&geometries=geojson`;
-            fetch(osrmUrl)
-                .then(r => r.json())
-                .then(data => {
-                    if (data.code === 'Ok' && data.routes && data.routes.length > 0) {
-                        const route = data.routes[0];
-                        const kmNum = parseFloat((route.distance / 1000).toFixed(2));
-                        lastMeasuredRoadKm = kmNum;
-                        const km = kmNum.toFixed(1);
-                        const mins = Math.max(5, Math.ceil(route.duration / 60));
-                        badge.innerHTML = `<i class="fa-solid fa-route"></i> Jarak jalan: ~${km} km (±${mins} mnt)`;
-                        badge.classList.remove('hidden');
+            // Gambar preview jalur motor tercepat (OSM routed-bike + fallback OSRM driving) & pilih rute terpendek
+            const coords = `${STORE_POS[1]},${STORE_POS[0]};${lng},${lat}`;
+            const endpoints = [
+                `https://routing.openstreetmap.de/routed-bike/route/v1/driving/${coords}?overview=simplified&geometries=geojson&alternatives=true`,
+                `https://router.project-osrm.org/route/v1/driving/${coords}?overview=simplified&geometries=geojson&alternatives=true`
+            ];
 
-                        const latLngs = route.geometry.coordinates.map(c => [c[1], c[0]]);
-                        if (checkoutRouteLine) {
-                            checkoutRouteLine.setLatLngs(latLngs);
-                        } else if (checkoutMap) {
-                            checkoutRouteLine = L.polyline(latLngs, { color: '#a67c52', weight: 3.5, dashArray: '6, 6', opacity: 0.85 }).addTo(checkoutMap);
-                        }
-                    } else {
-                        lastMeasuredRoadKm = null;
+            let bestRoute = null;
+            for (const url of endpoints) {
+                try {
+                    const res = await fetch(url);
+                    if (!res.ok) continue;
+                    const data = await res.json();
+                    if (data.code === 'Ok' && Array.isArray(data.routes) && data.routes.length > 0) {
+                        bestRoute = data.routes.reduce((a, b) => (b.distance < a.distance ? b : a));
+                        break;
                     }
-                    requestShippingQuote();
-                })
-                .catch(() => {
-                    // Fallback Haversine jika OSRM sedang sibuk
-                    const R = 6371;
-                    const dLat = (lat - STORE_POS[0]) * Math.PI / 180;
-                    const dLon = (lng - STORE_POS[1]) * Math.PI / 180;
-                    const a = Math.sin(dLat / 2) ** 2 + Math.cos(STORE_POS[0] * Math.PI / 180) * Math.cos(lat * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
-                    const km = (R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))).toFixed(1);
-                    lastMeasuredRoadKm = null;
-                    badge.innerHTML = `<i class="fa-solid fa-route"></i> Estimasi jarak: ~${km} km`;
-                    badge.classList.remove('hidden');
-                    requestShippingQuote();
-                });
+                } catch (_) {}
+            }
+
+            if (bestRoute) {
+                const kmNum = parseFloat((bestRoute.distance / 1000).toFixed(2));
+                lastMeasuredRoadKm = kmNum;
+                const km = kmNum.toFixed(1);
+                const mins = Math.max(4, Math.ceil((kmNum / 24) * 60));
+                badge.innerHTML = `<i class="fa-solid fa-route"></i> Jarak jalan: ~${km} km (±${mins} mnt)`;
+                badge.classList.remove('hidden');
+
+                const latLngs = bestRoute.geometry.coordinates.map(c => [c[1], c[0]]);
+                if (checkoutRouteLine) {
+                    checkoutRouteLine.setLatLngs(latLngs);
+                } else if (checkoutMap) {
+                    checkoutRouteLine = L.polyline(latLngs, { color: '#a67c52', weight: 3.5, dashArray: '6, 6', opacity: 0.85 }).addTo(checkoutMap);
+                }
+            } else {
+                // Fallback Haversine jika kedua router sedang sibuk
+                const R = 6371;
+                const dLat = (lat - STORE_POS[0]) * Math.PI / 180;
+                const dLon = (lng - STORE_POS[1]) * Math.PI / 180;
+                const a = Math.sin(dLat / 2) ** 2 + Math.cos(STORE_POS[0] * Math.PI / 180) * Math.cos(lat * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+                const km = (R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))).toFixed(1);
+                lastMeasuredRoadKm = null;
+                badge.innerHTML = `<i class="fa-solid fa-route"></i> Estimasi jarak: ~${km} km`;
+                badge.classList.remove('hidden');
+            }
+            requestShippingQuote();
         }
 
         async function reverseGeocodeToAddress(lat, lng) {

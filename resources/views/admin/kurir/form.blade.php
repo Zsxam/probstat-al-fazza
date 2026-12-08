@@ -38,6 +38,32 @@
                 </div>
 
                 <div>
+                    <label class="block font-bold text-sm mb-1.5">Jenis Kendaraan *</label>
+                    @php $selectedVehicle = old('vehicle_type', $courier->vehicle_type ?? 'motor'); @endphp
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <label class="flex items-start gap-3 p-3.5 rounded-xl border-2 cursor-pointer transition {{ $selectedVehicle === 'motor' ? 'border-primary-brown bg-bg-cream/60' : 'border-border-light bg-white hover:border-border-medium' }}">
+                            <input type="radio" name="vehicle_type" value="motor" {{ $selectedVehicle === 'motor' ? 'checked' : '' }} class="mt-1">
+                            <div>
+                                <div class="font-bold text-sm text-dark-brown flex items-center gap-1.5">
+                                    <i class="fa-solid fa-motorcycle text-orange-600"></i> Motor
+                                </div>
+                                <div class="text-xs text-text-muted mt-0.5">Cepat, bisa lewat jalan komplek/pintas. Cocok untuk roti, pastry, cookies, &amp; cake kecil.</div>
+                            </div>
+                        </label>
+                        <label class="flex items-start gap-3 p-3.5 rounded-xl border-2 cursor-pointer transition {{ $selectedVehicle === 'mobil' ? 'border-primary-brown bg-bg-cream/60' : 'border-border-light bg-white hover:border-border-medium' }}">
+                            <input type="radio" name="vehicle_type" value="mobil" {{ $selectedVehicle === 'mobil' ? 'checked' : '' }} class="mt-1">
+                            <div>
+                                <div class="font-bold text-sm text-dark-brown flex items-center gap-1.5">
+                                    <i class="fa-solid fa-car-side text-indigo-600"></i> Mobil
+                                </div>
+                                <div class="text-xs text-text-muted mt-0.5">Aman &amp; ber-AC (jalur jalan raya). Cocok untuk Custom Cake besar (≥ 24 cm) atau pesanan banyak.</div>
+                            </div>
+                        </label>
+                    </div>
+                    @error('vehicle_type') <span class="text-danger text-xs mt-1 block">{{ $message }}</span> @enderror
+                </div>
+
+                <div>
                     <label class="block font-bold text-sm mb-1.5">Password {{ $courier ? '(Kosongkan jika tidak diubah)' : '*' }}</label>
                     <input type="password" name="password" {{ $courier ? '' : 'required' }} placeholder="Minimal 6 karakter" class="form-input">
                     @error('password') <span class="text-danger text-xs mt-1 block">{{ $message }}</span> @enderror

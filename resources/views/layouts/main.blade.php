@@ -32,7 +32,12 @@
                         </ul>
                     </li>
                     <li class="w-full lg:w-auto border-b border-white/10 lg:border-none"><a href="{{ url('/custom-order') }}" class="block py-3.5 lg:py-0 text-lg lg:text-lg no-underline font-semibold transition-all duration-300 {{ request()->is('custom-order') ? 'lg:text-dark-brown underline underline-offset-8' : 'text-white hover:text-dark-brown' }}">Custom Cake</a></li>
-                    <li id="nav-pantau-pesanan-item" class="hidden w-full lg:w-auto border-b border-white/10 lg:border-none"><a id="nav-pantau-pesanan-link" href="{{ route('tracking.index') }}" class="block py-3.5 lg:py-0 text-lg lg:text-lg no-underline font-semibold transition-all duration-300 {{ request()->is('lacak*') ? 'lg:text-dark-brown underline underline-offset-8' : 'text-white hover:text-dark-brown' }}">Draft Pesanan</a></li>
+                    <li id="nav-pantau-pesanan-item" class="w-full lg:w-auto border-b border-white/10 lg:border-none">
+                        <a id="nav-pantau-pesanan-link" href="{{ route('tracking.index') }}" class="block py-3.5 lg:py-0 text-lg lg:text-lg no-underline font-semibold transition-all duration-300 {{ request()->is('lacak*') ? 'lg:text-dark-brown underline underline-offset-8' : 'text-white hover:text-dark-brown' }}">
+                            Lacak Pesanan
+                            <span id="nav-draft-badge" class="hidden ml-1 bg-danger text-white text-[11px] px-1.5 py-0.5 rounded-full font-bold align-middle">0</span>
+                        </a>
+                    </li>
                     <li class="w-full lg:w-auto border-b border-white/10 lg:border-none"><a href="{{ url('/about') }}" class="block py-3.5 lg:py-0 text-lg lg:text-lg no-underline font-semibold transition-all duration-300 {{ request()->is('about') ? 'lg:text-dark-brown underline underline-offset-8' : 'text-white hover:text-dark-brown' }}">Tentang Kami</a></li>
                 </ul>
             </div>
@@ -158,18 +163,21 @@
             }
 
             async function syncHeaderDraftPesanan() {
-                const navItem = document.getElementById('nav-pantau-pesanan-item');
+                const navBadge = document.getElementById('nav-draft-badge');
                 const navLink = document.getElementById('nav-pantau-pesanan-link');
-                if (!navItem || !navLink) return;
+                if (!navLink) return;
 
                 let drafts = loadOrderDrafts();
                 if (drafts.length === 0) {
-                    navItem.classList.add('hidden');
+                    if (navBadge) navBadge.classList.add('hidden');
                     return;
                 }
 
                 navLink.href = @json(route('tracking.index'));
-                navItem.classList.remove('hidden');
+                if (navBadge) {
+                    navBadge.textContent = drafts.length;
+                    navBadge.classList.remove('hidden');
+                }
 
                 const checked = await Promise.all(drafts.map(async (item) => {
                     if (!item.check_url) return item;
@@ -191,10 +199,13 @@
                 try {
                     if (activeDrafts.length > 0) {
                         localStorage.setItem(DRAFTS_KEY, JSON.stringify(activeDrafts));
-                        navItem.classList.remove('hidden');
+                        if (navBadge) {
+                            navBadge.textContent = activeDrafts.length;
+                            navBadge.classList.remove('hidden');
+                        }
                     } else {
                         localStorage.removeItem(DRAFTS_KEY);
-                        navItem.classList.add('hidden');
+                        if (navBadge) navBadge.classList.add('hidden');
                     }
                 } catch (_) {}
             }

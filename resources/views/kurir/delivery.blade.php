@@ -5,22 +5,30 @@
 @section('content')
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 
+@php
+    $vehicleType = $transaction->courier_vehicle ?? Auth::user()->vehicle_type ?? 'motor';
+    $isCar = $vehicleType === 'mobil';
+@endphp
+
 <div class="mb-5 flex flex-wrap justify-between items-center gap-3">
     <div>
         <a href="{{ route('kurir.dashboard') }}" class="text-primary-brown font-bold text-xs hover:underline inline-flex items-center gap-1 mb-1">
             <i class="fa-solid fa-arrow-left"></i> Kembali ke Tugas Saya
         </a>
-        <h1 class="text-xl md:text-2xl font-extrabold text-dark-brown m-0">
-            Pengantaran {{ $transaction->invoice_number }}
+        <h1 class="text-xl md:text-2xl font-extrabold text-dark-brown m-0 flex flex-wrap items-center gap-2">
+            <span>Pengantaran {{ $transaction->invoice_number }}</span>
+            <span class="text-xs px-2.5 py-0.5 rounded-full {{ $isCar ? 'bg-indigo-100 text-indigo-800' : 'bg-amber-100 text-amber-800' }}">
+                <i class="fa-solid {{ $isCar ? 'fa-car-side' : 'fa-motorcycle' }}"></i> {{ $isCar ? 'Kurir Mobil' : 'Kurir Motor' }}
+            </span>
             @if($transaction->is_sameday)
-                <span class="ml-1 bg-orange-100 text-orange-700 text-xs px-2 py-0.5 rounded-full"><i class="fa-solid fa-bolt"></i> SAME-DAY</span>
+                <span class="bg-orange-100 text-orange-700 text-xs px-2 py-0.5 rounded-full"><i class="fa-solid fa-bolt"></i> SAME-DAY</span>
             @endif
         </h1>
     </div>
 
     <div class="flex flex-wrap gap-2">
-        <a href="https://www.google.com/maps/dir/?api=1&destination={{ $defaultDest['lat'] }},{{ $defaultDest['lng'] }}" target="_blank" class="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg text-xs font-bold transition inline-flex items-center gap-1.5">
-            <i class="fa-solid fa-diamond-turn-right"></i> Buka Google Maps
+        <a href="https://www.google.com/maps/dir/?api=1&destination={{ $defaultDest['lat'] }},{{ $defaultDest['lng'] }}&travelmode={{ $isCar ? 'driving' : 'two-wheeler' }}" target="_blank" class="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg text-xs font-bold transition inline-flex items-center gap-1.5 no-underline">
+            <i class="fa-solid fa-diamond-turn-right"></i> Buka Google Maps ({{ $isCar ? 'Mobil' : 'Motor' }})
         </a>
         <a href="{{ route('tracking.index', ['invoice' => $transaction->invoice_number]) }}" target="_blank" class="bg-white border border-border-medium text-dark-brown px-3.5 py-2 rounded-lg text-xs font-bold transition inline-flex items-center gap-1.5">
             <i class="fa-solid fa-eye"></i> Tampilan Pelanggan
@@ -85,6 +93,11 @@
         </div>
 
         <div class="pt-1 space-y-2.5">
+            @if($transaction->order_status !== 'dikirim' && $transaction->order_status !== 'selesai')
+                <button type="button" id="btn-start-delivery" onclick="startDeliveryNow()" class="w-full bg-blue-600 hover:bg-blue-700 text-white border-none py-3 rounded-xl font-bold text-sm cursor-pointer transition flex items-center justify-center gap-2 shadow-md">
+                    <i class="fa-solid fa-motorcycle"></i> Mulai Antar (Berangkat Sekarang)
+                </button>
+            @endif
             <div id="kurir-distance-lock-hint" class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs text-center font-semibold leading-relaxed">
                 <i class="fa-solid fa-location-crosshairs mr-1"></i> Tombol <strong>Pesanan Selesai</strong> muncul otomatis saat posisi GPS kurir tiba di titik lokasi pemesan.
             </div>
@@ -137,21 +150,51 @@
         }
     }
 
+    const VEHICLE_TYPE = @json($vehicleType);
+    const IS_CAR = VEHICLE_TYPE === 'mobil';
+
+    async function fetchShortestRoute(fromLatLng, toLatLng) {
+        const coords = `${fromLatLng[1]},${fromLatLng[0]};${toLatLng[1]},${toLatLng[0]}`;
+        const endpoints = IS_CAR
+            ? [`https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson&alternatives=true`]
+            : [
+                `https://routing.openstreetmap.de/routed-bike/route/v1/driving/${coords}?overview=full&geometries=geojson&alternatives=true`,
+                `https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson&alternatives=true`
+            ];
+
+        for (const url of endpoints) {
+            try {
+                const res = await fetch(url);
+                if (!res.ok) continue;
+                const data = await res.json();
+                if (data.code === 'Ok' && Array.isArray(data.routes) && data.routes.length > 0) {
+                    const best = data.routes.reduce((a, b) => (b.distance < a.distance ? b : a));
+                    const distM = best.distance || 0;
+                    // Untuk motor di jalan kota (~24 km/jam), hitung estimasi waktu realistis motor
+                    const durationS = IS_CAR ? (best.duration || 0) : Math.max(180, Math.round((distM / 1000) / 24 * 3600));
+                    return {
+                        points: best.geometry.coordinates.map(c => [c[1], c[0]]),
+                        distance: distM,
+                        duration: durationS
+                    };
+                }
+            } catch (_) {}
+        }
+        return null;
+    }
+
     async function loadOsrmRoute() {
-        try {
-            const url = `https://router.project-osrm.org/route/v1/driving/${STORE[1]},${STORE[0]};${DEST[1]},${DEST[0]}?overview=full&geometries=geojson`;
-            const res = await fetch(url);
-            const data = await res.json();
-            if (data.code === 'Ok' && data.routes?.length) {
-                roadPoints = data.routes[0].geometry.coordinates.map(c => [c[1], c[0]]);
-                roadDurationS = data.routes[0].duration;
-                baseRoadLine.setLatLngs(roadPoints);
-                map.fitBounds(L.latLngBounds(roadPoints), { padding: [45, 45] });
-                const km = (data.routes[0].distance / 1000).toFixed(2);
-                document.getElementById('kurir-gps-status').textContent = `Rute jalan: ${km} km`;
-                return;
-            }
-        } catch (e) {}
+        const route = await fetchShortestRoute(STORE, DEST);
+        if (route) {
+            roadPoints = route.points;
+            roadDurationS = route.duration;
+            baseRoadLine.setLatLngs(roadPoints);
+            map.fitBounds(L.latLngBounds(roadPoints), { padding: [45, 45] });
+            const km = (route.distance / 1000).toFixed(2);
+            const mins = Math.max(3, Math.ceil(route.duration / 60));
+            document.getElementById('kurir-gps-status').textContent = `Rute ${IS_CAR ? 'mobil' : 'motor'}: ${km} km (~${mins} mnt)`;
+            return;
+        }
         roadPoints = [STORE, DEST];
     }
 
@@ -178,7 +221,12 @@
 
         const storeIcon = L.divIcon({ html: '<div style="background:#4a3b32;color:#fff;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:3px solid #fff;"><i class="fa-solid fa-store"></i></div>', className: '', iconSize: [34, 34], iconAnchor: [17, 17] });
         const destIcon = L.divIcon({ html: '<div style="background:#d32f2f;color:#fff;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:3px solid #fff;"><i class="fa-solid fa-house"></i></div>', className: '', iconSize: [34, 34], iconAnchor: [17, 17] });
-        const kurirIcon = L.divIcon({ html: '<div style="background:#ef6c00;color:#fff;width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 4px 12px rgba(239,108,0,0.5);font-size:18px;"><i class="fa-solid fa-motorcycle"></i></div>', className: '', iconSize: [42, 42], iconAnchor: [21, 21] });
+        const kurirIcon = L.divIcon({
+            html: IS_CAR
+                ? '<div style="background:#4f46e5;color:#fff;width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 4px 12px rgba(79,70,229,0.5);font-size:18px;"><i class="fa-solid fa-car-side"></i></div>'
+                : '<div style="background:#ef6c00;color:#fff;width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 4px 12px rgba(239,108,0,0.5);font-size:18px;"><i class="fa-solid fa-motorcycle"></i></div>',
+            className: '', iconSize: [42, 42], iconAnchor: [21, 21]
+        });
 
         L.marker(STORE, { icon: storeIcon }).addTo(map).bindPopup('<strong>Al-Fazza Bakery</strong>');
         L.marker(DEST, { icon: destIcon }).addTo(map).bindPopup('<strong>Tujuan Pelanggan</strong>');
@@ -330,6 +378,16 @@
                 sendKurirStatus('dikirim', false, `Estimasi tiba ~${remainMins} menit`);
             }
         }, 2000);
+    }
+
+    async function startDeliveryNow() {
+        const btn = document.getElementById('btn-start-delivery');
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Memulai Pengantaran...';
+        }
+        await sendKurirStatus('dikirim', true, 'Kurir berangkat dari toko menuju lokasi Anda');
+        if (btn) btn.classList.add('hidden');
     }
 </script>
 @endsection

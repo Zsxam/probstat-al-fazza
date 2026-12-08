@@ -105,6 +105,7 @@ class DashboardController extends Controller
             'courier_lng' => $validated['courier_lng'],
             'courier_name' => $user->name,
             'courier_phone' => $user->phone ?? '081221315946',
+            'courier_vehicle' => $user->vehicle_type ?? 'motor',
             'courier_updated_at' => now(),
         ];
 

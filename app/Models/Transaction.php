@@ -28,6 +28,7 @@ class Transaction extends Model
         'estimated_arrival',
         'courier_name',
         'courier_phone',
+        'courier_vehicle',
         'courier_lat',
         'courier_lng',
         'destination_lat',

@@ -25,6 +25,7 @@
                 <tr>
                     <th>No</th>
                     <th>Nama Kurir</th>
+                    <th>Kendaraan</th>
                     <th>Email Login</th>
                     <th>No. WhatsApp</th>
                     <th>Pengantaran</th>
@@ -37,6 +38,17 @@
                     <tr>
                         <td>{{ $idx + 1 }}</td>
                         <td><strong>{{ $c->name }}</strong></td>
+                        <td>
+                            @if(($c->vehicle_type ?? 'motor') === 'mobil')
+                                <span class="inline-flex items-center gap-1 bg-indigo-100 text-indigo-800 border border-indigo-200 px-2.5 py-0.5 rounded-full text-xs font-bold">
+                                    <i class="fa-solid fa-car-side"></i> Mobil
+                                </span>
+                            @else
+                                <span class="inline-flex items-center gap-1 bg-amber-100 text-amber-800 border border-amber-200 px-2.5 py-0.5 rounded-full text-xs font-bold">
+                                    <i class="fa-solid fa-motorcycle"></i> Motor
+                                </span>
+                            @endif
+                        </td>
                         <td>{{ $c->email }}</td>
                         <td>
                             @if($c->phone)
@@ -80,7 +92,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="7" class="text-center text-text-light p-8">Belum ada akun kurir terdaftar.</td>
+                        <td colspan="8" class="text-center text-text-light p-8">Belum ada akun kurir terdaftar.</td>
                     </tr>
                 @endforelse
             </tbody>

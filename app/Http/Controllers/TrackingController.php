@@ -71,6 +71,7 @@ class TrackingController extends Controller
         $tx = Transaction::with([
             'details.product' => fn ($q) => $q->withTrashed(),
             'statusLogs',
+            'courier',
         ])
             ->whereRaw('UPPER(invoice_number) = ?', [$upper])
             ->first();
@@ -193,8 +194,9 @@ class TrackingController extends Controller
                 'address' => 'Jl. Edelweis III No.16 blok J2',
             ],
             'courier' => [
-                'name' => $tx->courier_name ?? 'Kurir Al-Fazza',
-                'phone' => $tx->courier_phone ?? '081221315946',
+                'name' => $tx->courier->name ?? $tx->courier_name ?? 'Kurir Al-Fazza',
+                'phone' => $tx->courier->phone ?? $tx->courier_phone ?? '081221315946',
+                'vehicle_type' => $tx->courier_vehicle ?? $tx->courier?->vehicle_type ?? 'motor',
                 'lat' => $courierLat !== null ? (float) $courierLat : null,
                 'lng' => $courierLng !== null ? (float) $courierLng : null,
                 'updated_at' => $tx->courier_updated_at ? $tx->courier_updated_at->format('H:i:s') : null,

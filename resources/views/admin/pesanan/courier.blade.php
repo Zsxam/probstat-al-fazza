@@ -1,17 +1,32 @@
 @extends('layouts.admin')
 
-@section('title', 'Panel Kurir & Live GPS')
+@section('title', 'Pantau Live GPS')
 
 @section('content')
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-<meta name="csrf-token" content="{{ csrf_token() }}">
+
+@php
+    $assignedCourierName = $transaction->courier->name ?? $transaction->courier_name ?? 'Belum Ditugaskan';
+    $assignedCourierPhone = $transaction->courier->phone ?? $transaction->courier_phone ?? null;
+    $vehicleType = $transaction->courier_vehicle ?? $transaction->courier->vehicle_type ?? 'motor';
+    $isCar = $vehicleType === 'mobil';
+    $waCourierDigits = $assignedCourierPhone ? preg_replace('/^0/', '62', preg_replace('/[^0-9]/', '', $assignedCourierPhone)) : null;
+
+    $statusMeta = match ($transaction->order_status) {
+        'baru' => ['label' => 'Pesanan Baru', 'class' => 'bg-red-100 text-red-700 border-red-200'],
+        'diproses' => ['label' => 'Sedang Diproses', 'class' => 'bg-amber-100 text-amber-800 border-amber-200'],
+        'dikirim' => ['label' => 'Sedang Diantar Kurir', 'class' => 'bg-blue-100 text-blue-800 border-blue-200'],
+        'selesai' => ['label' => 'Selesai (Dikonfirmasi Kurir)', 'class' => 'bg-green-100 text-green-800 border-green-200'],
+        default => ['label' => ucfirst((string) $transaction->order_status), 'class' => 'bg-gray-100 text-gray-700 border-gray-200'],
+    };
+@endphp
 
 <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
     <div>
         <a href="{{ route('admin.pesanan.index') }}" class="text-primary-brown font-bold text-sm hover:underline inline-flex items-center gap-1.5 mb-2">
             <i class="fa-solid fa-arrow-left"></i> Kembali ke Kelola Pesanan
         </a>
-        <h1 class="text-xl lg:text-3xl font-bold m-0 mb-1">Panel Kurir & Live GPS Tracker</h1>
+        <h1 class="text-xl lg:text-3xl font-bold m-0 mb-1">Pantau Live GPS</h1>
         <p class="text-sm text-text-muted m-0">
             Invoice: <strong>{{ $transaction->invoice_number }}</strong> • Pelanggan: <strong>{{ $transaction->customer_name }}</strong>
             @if($transaction->is_sameday)
@@ -21,14 +36,14 @@
     </div>
 
     <div class="flex flex-wrap gap-2">
-        <a href="{{ route('tracking.index', ['invoice' => $transaction->invoice_number]) }}" target="_blank" class="bg-blue-600 text-white py-2.5 px-4 rounded-lg font-bold text-sm hover:bg-blue-700 transition inline-flex items-center gap-2">
+        <a href="{{ route('tracking.index', ['invoice' => $transaction->invoice_number]) }}" target="_blank" class="bg-blue-600 text-white py-2.5 px-4 rounded-lg font-bold text-sm hover:bg-blue-700 transition inline-flex items-center gap-2 no-underline">
             <i class="fa-solid fa-up-right-from-square"></i> Buka Tampilan Pelanggan
         </a>
     </div>
 </div>
 
 <div class="grid grid-cols-1 xl:grid-cols-[2fr_1fr] gap-6">
-    <!-- Map & Controls -->
+    <!-- Map (Read-Only) -->
     <div class="bg-white rounded-xl shadow-sm overflow-hidden border border-border-cream">
         <div class="bg-dark-brown text-white p-4 flex flex-wrap justify-between items-center gap-3">
             <div class="font-bold text-sm flex items-center gap-2">
@@ -47,76 +62,79 @@
         </div>
     </div>
 
-    <!-- Courier Metadata Form -->
+    <!-- Read-Only Delivery Info Card -->
     <div class="bg-white rounded-xl shadow-sm p-6 border border-border-cream flex flex-col gap-4">
-        <h3 class="text-lg font-bold text-dark-brown m-0 border-b border-border-light pb-3">
-            <i class="fa-solid fa-sliders text-primary-brown"></i> Kontrol Pengiriman
-        </h3>
+        <div class="flex items-center justify-between border-b border-border-light pb-3">
+            <h3 class="text-lg font-bold text-dark-brown m-0 flex items-center gap-2">
+                <i class="fa-solid fa-circle-info text-primary-brown"></i> Info Pengiriman
+            </h3>
+            <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-gray-100 text-text-muted">READ-ONLY</span>
+        </div>
 
         <div>
-            <label class="block text-xs font-bold text-text-muted mb-1">Status Pengiriman</label>
-            @if($transaction->order_status === 'selesai')
-                <input type="hidden" id="ctrl-status" value="selesai">
-                <div class="p-2.5 rounded-lg bg-green-50 border border-green-200 text-success text-xs font-bold">
-                    <i class="fa-solid fa-circle-check"></i> Selesai (Dikonfirmasi Kurir)
-                </div>
-            @else
-                <select id="ctrl-status" class="form-input text-sm">
-                    <option value="baru" {{ $transaction->order_status === 'baru' ? 'selected' : '' }}>Pesanan Baru</option>
-                    <option value="diproses" {{ $transaction->order_status === 'diproses' ? 'selected' : '' }}>Sedang Diproses</option>
-                    <option value="dikirim" {{ $transaction->order_status === 'dikirim' ? 'selected' : '' }}>Sedang Diantar Kurir (Aktifkan Map)</option>
-                </select>
-                <p class="m-0 mt-1 text-[11px] text-text-light">Konfirmasi <strong>Selesai</strong> dilakukan langsung oleh kurir yang bertugas.</p>
+            <div class="text-xs font-bold text-text-muted mb-1.5">Status Pengiriman</div>
+            <div id="live-status-badge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold {{ $statusMeta['class'] }}">
+                <i class="fa-solid fa-signal"></i>
+                <span id="live-status-text">{{ $statusMeta['label'] }}</span>
+            </div>
+            <p class="m-0 mt-1.5 text-[11px] text-text-light">
+                Ubah status pesanan dilakukan dari menu <strong>Kelola Pesanan</strong>; konfirmasi <strong>Selesai</strong> dilakukan oleh kurir saat tiba di lokasi.
+            </p>
+        </div>
+
+        <!-- Info Kurir Bertugas -->
+        <div class="bg-amber-50/70 border border-amber-200 rounded-xl p-3.5">
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+                <span class="text-[11px] font-bold uppercase tracking-wide text-amber-800">
+                    <i class="fa-solid fa-helmet-safety"></i> Kurir Bertugas
+                </span>
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-full {{ $isCar ? 'bg-indigo-100 text-indigo-800' : 'bg-amber-200/80 text-amber-900' }}">
+                    <i class="fa-solid {{ $isCar ? 'fa-car-side' : 'fa-motorcycle' }}"></i> {{ $isCar ? 'Mobil' : 'Motor' }}
+                </span>
+            </div>
+            <div class="font-bold text-sm text-dark-brown" id="live-courier-name">{{ $assignedCourierName }}</div>
+            <div class="text-xs text-text-muted mt-0.5">
+                <i class="fa-solid fa-phone mr-1"></i> {{ $assignedCourierPhone ?? '-' }}
+            </div>
+            @if($waCourierDigits)
+                <a href="https://wa.me/{{ $waCourierDigits }}" target="_blank" class="mt-2.5 w-full bg-success hover:bg-green-700 text-white py-2 px-3 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition no-underline">
+                    <i class="fa-brands fa-whatsapp text-sm"></i> Hubungi Kurir via WhatsApp
+                </a>
             @endif
         </div>
 
-        <div>
-            <label class="block text-xs font-bold text-text-muted mb-1">Nama Kurir</label>
-            <input type="text" id="ctrl-courier-name" value="{{ $transaction->courier_name ?? 'Kurir Al-Fazza' }}" class="form-input text-sm">
-        </div>
-
-        <div>
-            <label class="block text-xs font-bold text-text-muted mb-1">No. WhatsApp Kurir</label>
-            <input type="text" id="ctrl-courier-phone" value="{{ $transaction->courier_phone ?? '081221315946' }}" class="form-input text-sm">
-        </div>
-
-        <div>
-            <label class="block text-xs font-bold text-text-muted mb-1">Estimasi Tiba (ETA)</label>
-            <input type="text" id="ctrl-eta" value="{{ $transaction->estimated_arrival ?? 'Same-Day (Estimasi 15-30 menit)' }}" class="form-input text-sm">
-        </div>
-
-        <div class="grid grid-cols-2 gap-2">
-            <div>
-                <label class="block text-[11px] font-bold text-text-muted mb-1">Lat Kurir</label>
-                <input type="text" id="ctrl-lat" value="{{ $transaction->courier_lat ?? $storeCoords['lat'] }}" readonly class="form-input text-xs bg-gray-50">
+        <!-- ETA & Jarak -->
+        <div class="bg-bg-light border border-border-light rounded-xl p-3.5 text-xs space-y-1.5">
+            <div class="flex justify-between gap-2">
+                <span class="text-text-muted">Estimasi Tiba</span>
+                <strong id="live-eta-text" class="text-dark-brown text-right">{{ $transaction->estimated_arrival ?? '-' }}</strong>
             </div>
-            <div>
-                <label class="block text-[11px] font-bold text-text-muted mb-1">Lng Kurir</label>
-                <input type="text" id="ctrl-lng" value="{{ $transaction->courier_lng ?? $storeCoords['lng'] }}" readonly class="form-input text-xs bg-gray-50">
+            <div class="flex justify-between gap-2">
+                <span class="text-text-muted">Update GPS Terakhir</span>
+                <strong id="live-updated-at" class="text-dark-brown">{{ $transaction->courier_updated_at ? $transaction->courier_updated_at->format('H:i:s') . ' WIB' : 'Belum ada' }}</strong>
+            </div>
+            <div class="flex justify-between gap-2">
+                <span class="text-text-muted">Koordinat Kurir</span>
+                <span class="font-mono text-[11px] text-dark-brown">
+                    <span id="live-lat">{{ number_format((float) ($transaction->courier_lat ?? $storeCoords['lat']), 6) }}</span>,
+                    <span id="live-lng">{{ number_format((float) ($transaction->courier_lng ?? $storeCoords['lng']), 6) }}</span>
+                </span>
             </div>
         </div>
 
-        <div>
-            <label class="block text-xs font-bold text-text-muted mb-1">Catatan Log Tambahan (Opsional)</label>
-            <input type="text" id="ctrl-note" placeholder="Contoh: Kurir sudah dekat gerbang perumahan" class="form-input text-sm">
-        </div>
-
-        <button type="button" onclick="pushLocationUpdate(true)" class="w-full bg-success hover:bg-green-700 text-white border-none py-3 rounded-lg font-bold text-sm cursor-pointer transition flex items-center justify-center gap-2">
-            <i class="fa-solid fa-paper-plane"></i> Simpan & Update ke Pelanggan
-        </button>
-
-        <div class="bg-bg-cream p-3.5 rounded-lg border border-border-cream text-xs text-text-medium">
-            <strong>Alamat Tujuan:</strong><br>
-            {{ $transaction->delivery_address ?? '-' }}
+        <!-- Info Pelanggan & Alamat Tujuan -->
+        <div class="bg-bg-cream p-3.5 rounded-xl border border-border-cream text-xs text-text-medium space-y-1">
+            <div class="font-bold text-dark-brown"><i class="fa-solid fa-location-dot text-danger mr-1"></i> Alamat Tujuan Pelanggan</div>
+            <div>{{ $transaction->delivery_address ?? '-' }}</div>
+            <div class="pt-1 text-text-light">
+                Penerima: <strong class="text-dark-brown">{{ $transaction->customer_name }}</strong> ({{ $transaction->customer_phone ?? '-' }})
+            </div>
         </div>
     </div>
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-    const UPDATE_URL = "{{ route('admin.pesanan.courier.location', $transaction->id) }}";
-    const CSRF_TOKEN = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
-
     const STORE = [{{ $storeCoords['lat'] }}, {{ $storeCoords['lng'] }}];
     let destPos = [{{ $defaultDest['lat'] }}, {{ $defaultDest['lng'] }}];
     let courierPos = [
@@ -127,32 +145,37 @@
     let adminMap, courierMarker, destMarker, baseRoadLine, remainingRoadLine;
     let roadRoutePoints = [];
     let roadTotalDistanceM = 0;
-    let roadTotalDurationS = 0;
-    let simTimer = null;
-    let gpsWatchId = null;
+
+    const VEHICLE_TYPE = @json($vehicleType);
+    const IS_CAR = VEHICLE_TYPE === 'mobil';
 
     async function fetchRoadRoute(fromLatLng, toLatLng) {
-        try {
-            const url = `https://router.project-osrm.org/route/v1/driving/${fromLatLng[1]},${fromLatLng[0]};${toLatLng[1]},${toLatLng[0]}?overview=full&geometries=geojson`;
-            const res = await fetch(url);
-            if (!res.ok) throw new Error('OSRM failed');
-            const data = await res.json();
-            if (data.code === 'Ok' && data.routes && data.routes.length > 0) {
-                const route = data.routes[0];
-                return {
-                    points: route.geometry.coordinates.map(c => [c[1], c[0]]),
-                    distance: route.distance,
-                    duration: route.duration,
-                };
-            }
-        } catch (err) {
-            console.warn('OSRM routing fallback to straight line:', err);
+        const coords = `${fromLatLng[1]},${fromLatLng[0]};${toLatLng[1]},${toLatLng[0]}`;
+        const endpoints = IS_CAR
+            ? [`https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson&alternatives=true`]
+            : [
+                `https://routing.openstreetmap.de/routed-bike/route/v1/driving/${coords}?overview=full&geometries=geojson&alternatives=true`,
+                `https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson&alternatives=true`
+            ];
+
+        for (const url of endpoints) {
+            try {
+                const res = await fetch(url);
+                if (!res.ok) continue;
+                const data = await res.json();
+                if (data.code === 'Ok' && Array.isArray(data.routes) && data.routes.length > 0) {
+                    const best = data.routes.reduce((a, b) => (b.distance < a.distance ? b : a));
+                    const distM = best.distance || 0;
+                    const durS = IS_CAR ? (best.duration || 0) : Math.max(180, Math.round((distM / 1000) / 24 * 3600));
+                    return {
+                        points: best.geometry.coordinates.map(c => [c[1], c[0]]),
+                        distance: distM,
+                        duration: durS,
+                    };
+                }
+            } catch (_) {}
         }
-        return {
-            points: [fromLatLng, toLatLng],
-            distance: 0,
-            duration: 0,
-        };
+        return { points: [fromLatLng, toLatLng], distance: 0, duration: 0 };
     }
 
     async function refreshRoadPath() {
@@ -162,7 +185,6 @@
         const result = await fetchRoadRoute(STORE, destPos);
         roadRoutePoints = result.points;
         roadTotalDistanceM = result.distance;
-        roadTotalDurationS = result.duration;
 
         if (baseRoadLine) {
             baseRoadLine.setLatLngs(roadRoutePoints);
@@ -180,30 +202,24 @@
 
         if (statusEl) {
             const km = roadTotalDistanceM > 0 ? (roadTotalDistanceM / 1000).toFixed(2) + ' km' : 'Rute siap';
-            statusEl.textContent = `Rute jalan raya dimuat (${km} • ${roadRoutePoints.length} titik jalan)`;
+            statusEl.textContent = `Rute jalan raya dimuat (${km})`;
         }
     }
 
-    function sampleRoutePoints(points, targetCount = 16) {
-        if (!points || points.length <= 2) {
-            // Interpolasi fallback jika hanya 2 titik
-            const [s, e] = points.length === 2 ? points : [STORE, destPos];
-            const out = [];
-            for (let i = 0; i <= targetCount; i++) {
-                const t = i / targetCount;
-                out.push([s[0] + (e[0] - s[0]) * t, s[1] + (e[1] - s[1]) * t]);
-            }
-            return out;
-        }
-        if (points.length <= targetCount) {
-            return points;
-        }
-        const sampled = [];
-        for (let i = 0; i < targetCount; i++) {
-            const idx = Math.round((i / (targetCount - 1)) * (points.length - 1));
-            sampled.push(points[idx]);
-        }
-        return sampled;
+    function updateStatusBadge(orderStatus) {
+        const badge = document.getElementById('live-status-badge');
+        const text = document.getElementById('live-status-text');
+        if (!badge || !text) return;
+
+        const mapStyle = {
+            baru: { label: 'Pesanan Baru', cls: 'bg-red-100 text-red-700 border-red-200' },
+            diproses: { label: 'Sedang Diproses', cls: 'bg-amber-100 text-amber-800 border-amber-200' },
+            dikirim: { label: 'Sedang Diantar Kurir', cls: 'bg-blue-100 text-blue-800 border-blue-200' },
+            selesai: { label: 'Selesai (Dikonfirmasi Kurir)', cls: 'bg-green-100 text-green-800 border-green-200' },
+        };
+        const info = mapStyle[orderStatus] || { label: orderStatus, cls: 'bg-gray-100 text-gray-700 border-gray-200' };
+        badge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold ' + info.cls;
+        text.textContent = info.label;
     }
 
     document.addEventListener('DOMContentLoaded', async () => {
@@ -222,12 +238,13 @@
             className: '', iconSize: [36, 36], iconAnchor: [18, 18]
         });
         const courierIcon = L.divIcon({
-            html: '<div style="background:#ef6c00;color:#fff;width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 4px 12px rgba(239,108,0,0.5);font-size:18px;"><i class="fa-solid fa-motorcycle"></i></div>',
+            html: IS_CAR
+                ? '<div style="background:#4f46e5;color:#fff;width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 4px 12px rgba(79,70,229,0.5);font-size:18px;"><i class="fa-solid fa-car-side"></i></div>'
+                : '<div style="background:#ef6c00;color:#fff;width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 4px 12px rgba(239,108,0,0.5);font-size:18px;"><i class="fa-solid fa-motorcycle"></i></div>',
             className: '', iconSize: [42, 42], iconAnchor: [21, 21]
         });
 
         L.marker(STORE, { icon: storeIcon }).addTo(adminMap).bindPopup('<strong>Al-Fazza Bakery (Titik Awal)</strong>');
-
         destMarker = L.marker(destPos, { icon: destIcon, draggable: false }).addTo(adminMap).bindPopup('<strong>Lokasi Pemesan</strong>');
         courierMarker = L.marker(courierPos, { icon: courierIcon, draggable: false }).addTo(adminMap).bindPopup('<strong>Kurir Pengantar</strong>');
 
@@ -235,66 +252,37 @@
 
         await refreshRoadPath();
 
-        // Sinkronisasi otomatis posisi kurir dari server setiap 5 detik (tanpa mengizinkan admin menggeser pin)
+        // Sinkronisasi otomatis posisi kurir & status dari server setiap 5 detik (Read-Only)
         const trackStatusUrl = @json(route('api.tracking.status', ['invoice' => $transaction->invoice_number]));
         setInterval(async () => {
             try {
                 const res = await fetch(trackStatusUrl, { headers: { 'Accept': 'application/json' } });
                 if (!res.ok) return;
                 const live = await res.json();
+
+                if (live?.order_status) {
+                    updateStatusBadge(live.order_status);
+                }
                 if (live?.courier?.lat != null && live?.courier?.lng != null) {
                     courierPos = [Number(live.courier.lat), Number(live.courier.lng)];
                     courierMarker.setLatLng(courierPos);
-                    const latEl = document.getElementById('ctrl-lat');
-                    const lngEl = document.getElementById('ctrl-lng');
-                    if (latEl) latEl.value = courierPos[0].toFixed(7);
-                    if (lngEl) lngEl.value = courierPos[1].toFixed(7);
+                    const latEl = document.getElementById('live-lat');
+                    const lngEl = document.getElementById('live-lng');
+                    if (latEl) latEl.textContent = courierPos[0].toFixed(6);
+                    if (lngEl) lngEl.textContent = courierPos[1].toFixed(6);
                 }
-                const statusEl = document.getElementById('gps-status-text');
-                if (statusEl && live?.courier?.updated_at) {
-                    statusEl.textContent = 'Posisi kurir diperbarui pukul ' + live.courier.updated_at;
+                if (live?.courier?.updated_at) {
+                    const updEl = document.getElementById('live-updated-at');
+                    const statusEl = document.getElementById('gps-status-text');
+                    if (updEl) updEl.textContent = live.courier.updated_at + ' WIB';
+                    if (statusEl) statusEl.textContent = 'Posisi kurir diperbarui pukul ' + live.courier.updated_at;
+                }
+                if (live?.estimated_arrival) {
+                    const etaEl = document.getElementById('live-eta-text');
+                    if (etaEl) etaEl.textContent = live.estimated_arrival;
                 }
             } catch (_) {}
         }, 5000);
     });
-
-    async function pushLocationUpdate(showAlert = false) {
-        const statusEl = document.getElementById('gps-status-text');
-        if (statusEl) statusEl.textContent = 'Menyimpan pembaruan...';
-
-        const payload = {
-            courier_name: document.getElementById('ctrl-courier-name').value,
-            courier_phone: document.getElementById('ctrl-courier-phone').value,
-            estimated_arrival: document.getElementById('ctrl-eta').value,
-            order_status: document.getElementById('ctrl-status').value,
-            log_note: document.getElementById('ctrl-note').value.trim() || null,
-        };
-
-        try {
-            const res = await fetch(UPDATE_URL, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json',
-                    'X-CSRF-TOKEN': CSRF_TOKEN,
-                },
-                body: JSON.stringify(payload),
-            });
-            const data = await res.json();
-            if (res.ok && data.success) {
-                if (statusEl) statusEl.textContent = 'Tersimpan pada ' + data.updated_at;
-                document.getElementById('ctrl-note').value = '';
-                if (showAlert) {
-                    Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'Data pengiriman berhasil diperbarui!', showConfirmButton: false, timer: 2000 });
-                }
-            } else {
-                if (statusEl) statusEl.textContent = data.message || 'Gagal menyimpan!';
-            }
-        } catch (err) {
-            console.error(err);
-            if (statusEl) statusEl.textContent = 'Error koneksi';
-        }
-    }
 </script>
 @endsection
-

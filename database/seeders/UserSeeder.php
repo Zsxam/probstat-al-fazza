@@ -37,7 +37,7 @@ class UserSeeder extends Seeder
             ]
         );
 
-        // 3. Akun Kurir Internal Toko
+        // 3. Akun Kurir Internal Toko (Motor)
         User::firstOrCreate(
             ['email' => 'kuriralfazza@gmail.com'],
             [
@@ -45,8 +45,25 @@ class UserSeeder extends Seeder
                 'password' => Hash::make('password123'),
                 'role' => 'kurir',
                 'phone' => '081221315946',
+                'vehicle_type' => 'motor',
                 'is_active' => true,
             ]
         );
+
+        // 4. Akun Kurir Internal Toko (Mobil — untuk Custom Cake besar / pesanan banyak)
+        $kurirMobil = User::firstOrCreate(
+            ['email' => 'kurirmobil@gmail.com'],
+            [
+                'name' => 'Pak Hendra (Kurir Mobil)',
+                'password' => Hash::make('password123'),
+                'role' => 'kurir',
+                'phone' => '081221315947',
+                'vehicle_type' => 'mobil',
+                'is_active' => true,
+            ]
+        );
+        if ($kurirMobil->vehicle_type !== 'mobil') {
+            $kurirMobil->update(['vehicle_type' => 'mobil']);
+        }
     }
 }

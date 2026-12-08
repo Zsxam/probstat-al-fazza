@@ -24,6 +24,7 @@ class User extends Authenticatable
         'password',
         'role',
         'phone',
+        'vehicle_type',
         'is_active',
     ];
 

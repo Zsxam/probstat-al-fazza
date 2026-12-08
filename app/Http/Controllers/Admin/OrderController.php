@@ -126,10 +126,19 @@ class OrderController extends Controller
         $courier = User::where('id', $validated['courier_id'])->where('role', 'kurir')->firstOrFail();
         $transaction = Transaction::findOrFail($id);
 
+        if ($transaction->order_status !== 'diproses') {
+            return redirect()->route('admin.pesanan.index')
+                ->with('error', 'Ubah status pesanan menjadi "Diproses" terlebih dahulu sebelum menugaskan kurir.');
+        }
+
+        $vehicleType = $courier->vehicle_type ?? 'motor';
+        $vehicleLabel = $vehicleType === 'mobil' ? 'Mobil' : 'Motor';
+
         $updateData = [
             'courier_id' => $courier->id,
             'courier_name' => $courier->name,
             'courier_phone' => $courier->phone ?? '081221315946',
+            'courier_vehicle' => $vehicleType,
         ];
 
         if ($transaction->courier_lat === null || $transaction->courier_lng === null) {
@@ -143,38 +152,40 @@ class OrderController extends Controller
         OrderStatusLog::create([
             'transaction_id' => $transaction->id,
             'status' => $transaction->order_status,
-            'title' => 'Kurir Ditugaskan (' . $courier->name . ')',
-            'description' => "Pesanan telah ditugaskan kepada kurir internal {$courier->name}.",
+            'title' => "Kurir Ditugaskan ({$courier->name} • {$vehicleLabel})",
+            'description' => "Pesanan telah ditugaskan kepada kurir internal {$courier->name} ({$vehicleLabel}) dan menunggu kurir berangkat dari toko.",
         ]);
 
-        return redirect()->route('admin.pesanan.index')->with('success', "Kurir {$courier->name} berhasil ditugaskan untuk invoice {$transaction->invoice_number}!");
+        return redirect()->route('admin.pesanan.index')->with('success', "Kurir {$courier->name} berhasil ditugaskan untuk invoice {$transaction->invoice_number}! Status tetap Diproses hingga kurir mulai mengantar.");
     }
 
     /**
-     * Input nomor resi pengiriman ekspedisi luar kota (Khusus Cookies)
+     * Input nomor resi pengiriman ekspedisi luar kota (Khusus Cookies).
+     * Layanan ekspedisi dikunci sesuai pilihan pelanggan saat checkout.
      */
     public function updateResi(Request $request, $id)
     {
         $validated = $request->validate([
-            'expedition_service' => 'required|string|max:60',
             'tracking_number' => 'required|string|max:100',
         ]);
 
         $transaction = Transaction::findOrFail($id);
+        $expeditionService = $transaction->expedition_service ?: 'JNE Reguler';
+        $resi = strtoupper(trim($validated['tracking_number']));
 
         $transaction->update([
             'shipping_method' => 'ekspedisi',
-            'expedition_service' => $validated['expedition_service'],
-            'tracking_number' => strtoupper(trim($validated['tracking_number'])),
+            'expedition_service' => $expeditionService,
+            'tracking_number' => $resi,
             'order_status' => $transaction->order_status === 'selesai' ? 'selesai' : 'dikirim',
-            'estimated_arrival' => 'Dikirim via ' . $validated['expedition_service'] . ' (Resi: ' . strtoupper(trim($validated['tracking_number'])) . ')',
+            'estimated_arrival' => 'Dikirim via ' . $expeditionService . ' (Resi: ' . $resi . ')',
         ]);
 
         OrderStatusLog::create([
             'transaction_id' => $transaction->id,
             'status' => 'dikirim',
-            'title' => 'Paket Diserahkan ke Ekspedisi (' . $validated['expedition_service'] . ')',
-            'description' => 'Nomor Resi: ' . strtoupper(trim($validated['tracking_number'])) . '. Paket sedang dikirim ke alamat luar kota Anda.',
+            'title' => 'Paket Diserahkan ke Ekspedisi (' . $expeditionService . ')',
+            'description' => 'Nomor Resi: ' . $resi . '. Paket sedang dikirim ke alamat luar kota Anda.',
         ]);
 
         if ($transaction->customer_email) {
@@ -200,12 +211,16 @@ class OrderController extends Controller
             return redirect()->route('admin.pesanan.index')->with('error', 'Konfirmasi pesanan selesai hanya dapat dilakukan oleh kurir yang bertugas.');
         }
 
+        if ($isCourierDelivery && $newStatus === 'dikirim' && empty($transaction->courier_id)) {
+            return redirect()->route('admin.pesanan.index')->with('error', 'Tugaskan kurir terlebih dahulu (saat status Diproses) sebelum pesanan dikirim.');
+        }
+
         $updateData = [
             'order_status' => $newStatus,
         ];
 
-        // Jika status berubah menjadi 'dikirim' untuk pesanan delivery, inisialisasi lokasi kurir di titik toko
-        if ($newStatus === 'dikirim' && in_array($transaction->order_type, ['online', 'custom-order'], true)) {
+        // Jika status berubah menjadi 'dikirim' untuk pesanan kurir internal, inisialisasi lokasi kurir di titik toko
+        if ($newStatus === 'dikirim' && $isCourierDelivery) {
             if ($transaction->courier_lat === null || $transaction->courier_lng === null) {
                 $updateData['courier_lat'] = CheckoutService::STORE_LAT;
                 $updateData['courier_lng'] = CheckoutService::STORE_LNG;
@@ -220,6 +235,8 @@ class OrderController extends Controller
             if (empty($transaction->estimated_arrival)) {
                 $updateData['estimated_arrival'] = $transaction->is_sameday ? 'Same-Day (Estimasi 15-30 menit)' : 'Estimasi 20-40 menit';
             }
+        } elseif ($newStatus === 'dikirim' && ($transaction->shipping_method ?? '') === 'ambil_toko') {
+            $updateData['estimated_arrival'] = 'Siap diambil langsung di Toko Al-Fazza Bakery';
         }
 
         $transaction->update($updateData);
@@ -250,7 +267,7 @@ class OrderController extends Controller
     {
         $transaction = Transaction::with(['details.product' => function ($q) {
             $q->withTrashed();
-        }, 'statusLogs'])->findOrFail($id);
+        }, 'statusLogs', 'courier'])->findOrFail($id);
 
         $storeCoords = [
             'lat' => CheckoutService::STORE_LAT,
@@ -360,6 +377,31 @@ class OrderController extends Controller
                 'siap_disajikan' => ['Pesanan Siap Disajikan!', 'Pesanan Anda sudah siap disajikan ke ' . ($transaction->table_number ?? 'meja Anda') . '.'],
                 'ditolak' => ['Pesanan Ditolak / Dibatalkan', 'Mohon maaf, pesanan dibatalkan oleh kasir.'],
                 'selesai' => ['Pesanan Selesai', 'Pesanan telah diselesaikan. Selamat menikmati!'],
+                default => ['Pembaruan Status', 'Status pesanan diperbarui.'],
+            };
+        }
+
+        $shipMethod = $transaction->shipping_method ?? 'kurir_toko';
+
+        if ($shipMethod === 'ambil_toko') {
+            return match ($status) {
+                'baru' => ['Pesanan Diterima', 'Pesanan ambil di toko telah masuk dan menunggu antrean dapur.'],
+                'diproses' => ['Sedang Disiapkan di Dapur', 'Pesanan Anda sedang dibuat/dikemas segar oleh tim Al-Fazza Bakery.'],
+                'dikirim' => ['Pesanan Siap Diambil di Toko', 'Pesanan Anda sudah selesai dibuat dan siap diambil langsung di Al-Fazza Bakery.'],
+                'selesai' => ['Pesanan Telah Diambil', 'Pesanan telah diambil pelanggan di Al-Fazza Bakery. Terima kasih!'],
+                default => ['Pembaruan Status', 'Status pesanan diperbarui.'],
+            };
+        }
+
+        if ($shipMethod === 'ekspedisi') {
+            return match ($status) {
+                'baru' => ['Pesanan Diterima', 'Pesanan ekspedisi telah masuk dan menunggu antrean pengemasan.'],
+                'diproses' => ['Sedang Dikemas untuk Ekspedisi', 'Pesanan Cookies Anda sedang dikemas aman untuk pengiriman luar kota.'],
+                'dikirim' => [
+                    'Dikirim via ' . ($transaction->expedition_service ?? 'Ekspedisi'),
+                    'Paket telah diserahkan ke ' . ($transaction->expedition_service ?? 'pihak ekspedisi') . ($transaction->tracking_number ? ' (Resi: ' . $transaction->tracking_number . ').' : '.')
+                ],
+                'selesai' => ['Pesanan Telah Diterima', 'Paket ekspedisi telah tiba dan diterima pelanggan. Terima kasih!'],
                 default => ['Pembaruan Status', 'Status pesanan diperbarui.'],
             };
         }

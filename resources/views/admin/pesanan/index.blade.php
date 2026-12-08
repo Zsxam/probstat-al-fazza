@@ -115,8 +115,10 @@
                                 @endif
                             </div>
                             @if($shipMethod === 'kurir_toko' && ($p->courier || $p->courier_name))
-                                <div class="mt-1 text-xs text-primary-brown font-semibold">
-                                    <i class="fa-solid fa-helmet-safety"></i> Kurir: {{ $p->courier->name ?? $p->courier_name }}
+                                @php $assignedVeh = $p->courier_vehicle ?? $p->courier->vehicle_type ?? 'motor'; @endphp
+                                <div class="mt-1 text-xs text-primary-brown font-semibold flex items-center gap-1.5 flex-wrap">
+                                    <span><i class="fa-solid {{ $assignedVeh === 'mobil' ? 'fa-car-side text-indigo-600' : 'fa-motorcycle text-orange-600' }}"></i> Kurir: {{ $p->courier->name ?? $p->courier_name }}</span>
+                                    <span class="px-1.5 py-0.5 rounded text-[10px] font-bold {{ $assignedVeh === 'mobil' ? 'bg-indigo-100 text-indigo-800' : 'bg-amber-100 text-amber-800' }}">{{ $assignedVeh === 'mobil' ? 'Mobil' : 'Motor' }}</span>
                                 </div>
                             @endif
                             @if($shipMethod === 'ekspedisi' && $p->tracking_number)
@@ -159,6 +161,7 @@
 
                     <!-- Kolom 4: Badge Status -->
                     <td class="py-3 px-4 border-b border-border-light align-middle whitespace-nowrap">
+                        @php $isPickupBadge = ($p->shipping_method ?? '') === 'ambil_toko'; @endphp
                         @if($p->order_status == 'baru')
                             <span class="inline-block whitespace-nowrap font-semibold bg-red-500 text-white py-1 px-2.5 rounded text-xs">Pesanan Baru</span>
                         @elseif($p->order_status == 'dikonfirmasi')
@@ -168,7 +171,11 @@
                         @elseif($p->order_status == 'siap_disajikan')
                             <span class="inline-block whitespace-nowrap font-semibold bg-indigo-600 text-white py-1 px-2.5 rounded text-xs">Siap Disajikan</span>
                         @elseif($p->order_status == 'dikirim')
-                            <span class="inline-block whitespace-nowrap font-semibold bg-blue-500 text-white py-1 px-2.5 rounded text-xs">Sedang Dikirim</span>
+                            @if($isPickupBadge)
+                                <span class="inline-block whitespace-nowrap font-semibold bg-teal-600 text-white py-1 px-2.5 rounded text-xs">Siap Diambil</span>
+                            @else
+                                <span class="inline-block whitespace-nowrap font-semibold bg-blue-500 text-white py-1 px-2.5 rounded text-xs">Sedang Dikirim</span>
+                            @endif
                         @elseif($p->order_status == 'ditolak')
                             <span class="inline-block whitespace-nowrap font-semibold bg-gray-700 text-white py-1 px-2.5 rounded text-xs">Ditolak</span>
                         @else
@@ -197,7 +204,9 @@
                                 <select name="order_status" onchange="confirmStatusChange(this)" class="p-1.5 rounded w-full border border-border-medium text-xs lg:text-sm">
                                     <option value="baru" {{ $p->order_status == 'baru' ? 'selected' : '' }}>Baru</option>
                                     <option value="diproses" {{ $p->order_status == 'diproses' ? 'selected' : '' }}>Diproses</option>
-                                    <option value="dikirim" {{ $p->order_status == 'dikirim' ? 'selected' : '' }}>Dikirim</option>
+                                    @if(!$isCourierDelivery || !empty($p->courier_id))
+                                        <option value="dikirim" {{ $p->order_status == 'dikirim' ? 'selected' : '' }}>{{ $shipMethodAction === 'ambil_toko' ? 'Siap Diambil' : 'Dikirim' }}</option>
+                                    @endif
                                     @if(!$isCourierDelivery)
                                         <option value="selesai" {{ $p->order_status == 'selesai' ? 'selected' : '' }}>Selesai</option>
                                     @endif
@@ -208,16 +217,15 @@
                         @if(in_array($p->order_type, ['online', 'custom-order']))
 
                             @if($shipMethodAction === 'ekspedisi')
-                                <!-- Form Input Nomor Resi Ekspedisi -->
+                                <!-- Form Input Nomor Resi Ekspedisi (Layanan ekspedisi dikunci sesuai pilihan pelanggan saat checkout) -->
                                 <form action="{{ route('admin.pesanan.updateResi', $p->id) }}" method="POST" class="mt-2 p-2 bg-blue-50 border border-blue-200 rounded-lg space-y-1.5">
                                     @csrf
                                     @method('PUT')
                                     <div class="text-[11px] font-bold text-blue-900"><i class="fa-solid fa-box-open"></i> Input Resi Ekspedisi</div>
-                                    <select name="expedition_service" class="w-full p-1 text-xs border border-blue-300 rounded bg-white">
-                                        @foreach(['JNE Reguler', 'J&T Express', 'Paxel Next-Day'] as $svc)
-                                            <option value="{{ $svc }}" {{ ($p->expedition_service ?? 'JNE Reguler') === $svc ? 'selected' : '' }}>{{ $svc }}</option>
-                                        @endforeach
-                                    </select>
+                                    <div class="w-full px-2 py-1 text-xs font-bold text-blue-900 bg-white border border-blue-200 rounded flex items-center justify-between">
+                                        <span>{{ $p->expedition_service ?? 'JNE Reguler' }}</span>
+                                        <i class="fa-solid fa-lock text-[10px] text-blue-400" title="Dipilih pelanggan saat checkout"></i>
+                                    </div>
                                     <input type="text" name="tracking_number" value="{{ $p->tracking_number }}" required placeholder="No. Resi (mis: JNE123...)" class="w-full p-1 text-xs border border-blue-300 rounded bg-white uppercase">
                                     <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-1 px-2 rounded text-xs font-bold border-none cursor-pointer transition">
                                         <i class="fa-solid fa-floppy-disk"></i> {{ $p->tracking_number ? 'Perbarui Resi' : 'Simpan Resi & Kirim' }}
@@ -228,18 +236,32 @@
                                     <i class="fa-solid fa-store"></i> Ambil Langsung di Toko
                                 </div>
                             @else
-                                <!-- Form Tugaskan Kurir Internal (hilang saat pesanan selesai atau kurir sudah ditugaskan; muncul lagi jika kurir menolak/courier_id kosong) -->
-                                @if($p->order_status !== 'selesai')
+                                <!-- Form Tugaskan Kurir Internal (hanya muncul setelah status Diproses) -->
+                                @if($p->order_status === 'baru')
+                                    <div class="mt-2 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2 text-center">
+                                        <i class="fa-solid fa-circle-info"></i> Ubah status ke <strong>Diproses</strong> dahulu untuk menugaskan kurir.
+                                    </div>
+                                @elseif($p->order_status !== 'selesai')
                                     @if(empty($p->courier_id))
                                         @if(isset($activeCouriers) && $activeCouriers->count() > 0)
+                                            @php
+                                                $totalQtyOrder = $p->details->sum('qty');
+                                                $isLargeCake = $p->order_type === 'custom-order' && preg_match('/\b(24|30)\s*cm/i', (string) $p->custom_details);
+                                                $recommendCar = $isLargeCake || $totalQtyOrder >= 20;
+                                            @endphp
                                             <form action="{{ route('admin.pesanan.assignCourier', $p->id) }}" method="POST" class="mt-2 p-2 bg-amber-50 border border-amber-200 rounded-lg space-y-1.5">
                                                 @csrf
                                                 @method('PUT')
-                                                <div class="text-[11px] font-bold text-dark-brown"><i class="fa-solid fa-motorcycle"></i> Tugaskan Kurir</div>
+                                                <div class="text-[11px] font-bold text-dark-brown flex items-center justify-between gap-1">
+                                                    <span><i class="fa-solid fa-motorcycle"></i> Tugaskan Kurir</span>
+                                                    @if($recommendCar)
+                                                        <span class="bg-indigo-100 text-indigo-800 px-1.5 py-0.5 rounded text-[10px]"><i class="fa-solid fa-car-side"></i> Saran: Mobil</span>
+                                                    @endif
+                                                </div>
                                                 <select name="courier_id" required class="w-full p-1 text-xs border border-border-medium rounded bg-white">
                                                     <option value="">-- Pilih Kurir --</option>
                                                     @foreach($activeCouriers as $kurir)
-                                                        <option value="{{ $kurir->id }}">{{ $kurir->name }}</option>
+                                                        <option value="{{ $kurir->id }}">{{ $kurir->name }} ({{ ($kurir->vehicle_type ?? 'motor') === 'mobil' ? 'Mobil' : 'Motor' }})</option>
                                                     @endforeach
                                                 </select>
                                                 <button type="submit" class="w-full bg-primary-brown hover:bg-dark-brown text-white py-1 px-2 rounded text-xs font-bold border-none cursor-pointer transition">
@@ -254,12 +276,15 @@
                                     @else
                                         <div class="mt-2 text-xs text-dark-brown bg-amber-50 border border-amber-200 rounded-lg p-2 text-center font-semibold">
                                             <i class="fa-solid fa-motorcycle"></i> Kurir: {{ $p->courier->name ?? 'Sudah Ditugaskan' }}
+                                            @if($p->order_status === 'diproses')
+                                                <div class="text-[10px] font-normal text-amber-800 mt-0.5">Menunggu kurir mulai mengantar</div>
+                                            @endif
                                         </div>
                                     @endif
                                 @endif
 
                                 <a href="{{ route('admin.pesanan.courier', $p->id) }}" class="mt-2 w-full bg-btn-navy hover:bg-btn-navy-hover text-white py-1.5 px-2.5 rounded text-xs font-bold inline-flex items-center justify-center gap-1.5 transition no-underline">
-                                    <i class="fa-solid fa-map-location-dot"></i> Panel Kurir GPS
+                                    <i class="fa-solid fa-map-location-dot"></i> Pantau Live GPS
                                 </a>
                             @endif
                         @endif
