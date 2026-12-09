@@ -49,6 +49,9 @@
     $pendingQrSidebarCount = \App\Models\Transaction::where('order_type', 'qr')
         ->where('order_status', 'baru')
         ->count();
+    $activeNonQrSidebarCount = \App\Models\Transaction::where('order_type', 'kasir')
+        ->whereIn('order_status', ['diproses', 'siap_disajikan'])
+        ->count();
 @endphp
 
 <div class="flex h-screen font-sans overflow-hidden relative">
@@ -70,6 +73,12 @@
                     <span class="flex items-center gap-2.5"><i class="fa-solid fa-qrcode w-5 text-center"></i> Pesanan QR</span>
                     @if($pendingQrSidebarCount > 0)
                         <span class="bg-danger text-white text-xs font-bold py-0.5 px-2 rounded-full">{{ $pendingQrSidebarCount }}</span>
+                    @endif
+                </a>
+                <a href="{{ route('kasir.nonqr.index') }}" class="{{ $navLink }} {{ request()->routeIs('kasir.nonqr.*') ? $navActive : '' }}" @if(request()->routeIs('kasir.nonqr.*')) aria-current="page" @endif>
+                    <span class="flex items-center gap-2.5"><i class="fa-solid fa-cash-register w-5 text-center"></i> Pesanan non QR</span>
+                    @if($activeNonQrSidebarCount > 0)
+                        <span class="bg-warning text-white text-xs font-bold py-0.5 px-2 rounded-full">{{ $activeNonQrSidebarCount }}</span>
                     @endif
                 </a>
             </div>

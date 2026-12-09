@@ -254,13 +254,9 @@
                                             </form>
                                         </div>
                                     @elseif($p->payment_status === 'pending' && $p->order_status !== 'ditolak')
-                                        <form action="{{ route('kasir.qr.verifyPayment', $p->id) }}" method="POST" onsubmit="return confirm('Verifikasi bahwa pembayaran pesanan {{ $p->invoice_number }} sebesar Rp {{ number_format($p->total_amount, 0, ',', '.') }} sudah diterima?') && lockSingleSubmit(this)">
-                                            @csrf
-                                            @method('PATCH')
-                                            <button type="submit" class="w-full bg-btn-navy text-white border-none py-1.5 px-3 rounded font-bold text-xs cursor-pointer hover:bg-btn-navy-hover transition">
-                                                <i class="fa-solid fa-money-check-dollar"></i> Verifikasi Pembayaran
-                                            </button>
-                                        </form>
+                                        <div class="w-full bg-amber-50 border border-amber-200 text-amber-900 py-1.5 px-3 rounded font-bold text-xs text-center">
+                                            <i class="fa-solid fa-clock text-amber-600"></i> Menunggu Pembayaran
+                                        </div>
                                         <form action="{{ route('kasir.qr.reject', $p->id) }}" method="POST" onsubmit="return confirm('Batalkan pesanan {{ $p->invoice_number }} dan kembalikan stok produk?') && lockSingleSubmit(this)">
                                             @csrf
                                             @method('PATCH')

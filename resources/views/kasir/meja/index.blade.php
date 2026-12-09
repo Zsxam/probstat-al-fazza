@@ -76,6 +76,8 @@
             @php
                 $orderUrl = route('order.table', ['meja' => $table->slug]);
                 $isInUse = $table->status !== 'nonaktif' && ($table->status === 'terisi' || $table->active_orders_count > 0);
+                $tipePesanan = $table->tipe_pesanan ?: 'qr';
+                $isNonQr = $tipePesanan === 'non_qr';
             @endphp
             <div class="bg-white rounded-xl shadow-sm border border-border-light p-5 flex flex-col justify-between transition hover:shadow-md">
                 <div>
@@ -93,9 +95,21 @@
                                 <i class="fa-solid fa-ban"></i> Nonaktif
                             </span>
                         @elseif($isInUse)
-                            <span class="py-1 px-2.5 rounded-full text-xs font-bold bg-orange-100 text-orange-800 whitespace-nowrap">
-                                <i class="fa-solid fa-utensils"></i> Digunakan {{ $table->active_orders_count > 0 ? '(' . $table->active_orders_count . ' Pesanan)' : '' }}
-                            </span>
+                            <div class="flex flex-col items-end gap-1.5">
+                                <span class="py-1 px-2.5 rounded-full text-xs font-bold bg-orange-100 text-orange-800 whitespace-nowrap">
+                                    <i class="fa-solid fa-utensils"></i> Digunakan {{ $table->active_orders_count > 0 ? '(' . $table->active_orders_count . ' Pesanan)' : '' }}
+                                </span>
+                                <form action="{{ route('kasir.meja.release', $table->id) }}" method="POST" class="m-0"
+                                      @if($table->active_orders_count > 0)
+                                          onsubmit="return confirm('Meja {{ $table->nomor_meja }} masih memiliki {{ $table->active_orders_count }} pesanan QR aktif. Kosongkan meja sekarang? (Pesanan lunas akan ditandai Selesai, pesanan belum bayar akan dibatalkan)')"
+                                      @endif>
+                                    @csrf
+                                    @method('PATCH')
+                                    <button type="submit" class="py-1 px-2.5 rounded-lg text-[11px] font-bold bg-green-600 hover:bg-green-700 text-white border-none cursor-pointer transition whitespace-nowrap shadow-xs">
+                                        <i class="fa-solid fa-rotate-left"></i> Kosongkan Meja
+                                    </button>
+                                </form>
+                            </div>
                         @else
                             <span class="py-1 px-2.5 rounded-full text-xs font-bold bg-green-50 text-green-800 whitespace-nowrap">
                                 <i class="fa-solid fa-check"></i> Tersedia
@@ -103,7 +117,24 @@
                         @endif
                     </div>
 
-                    @if($table->catatan)
+                    <!-- Label Penentu Pesanan QR / Pesanan non QR -->
+                    <div class="flex items-center justify-between gap-2 bg-bg-light border border-border-light rounded-lg px-3 py-2 mb-3">
+                        <span class="py-0.5 px-2.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap {{ $isNonQr ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-[#4a3728] text-[#f3dcc4]' }}">
+                            <i class="fa-solid {{ $isNonQr ? 'fa-cash-register' : 'fa-qrcode' }} text-[11px]"></i>
+                            {{ $isNonQr ? 'Pesanan non QR' : 'Pesanan QR' }}
+                        </span>
+
+                        <form action="{{ route('kasir.meja.toggleOrderType', $table->id) }}" method="POST" class="m-0">
+                            @csrf
+                            @method('PATCH')
+                            <select name="tipe_pesanan" aria-label="Pilih tipe pesanan {{ $table->nomor_meja }}" onchange="this.form.submit()" class="text-xs font-semibold py-1 px-2 rounded border border-border-medium bg-white text-dark-brown cursor-pointer">
+                                <option value="qr" @selected(!$isNonQr)>Pesanan QR</option>
+                                <option value="non_qr" @selected($isNonQr)>Pesanan non QR</option>
+                            </select>
+                        </form>
+                    </div>
+
+                    @if($table->catatan && trim($table->catatan) !== 'Meja utama QR Self-Ordering')
                         <p class="text-xs text-text-medium bg-bg-cream px-3 py-2 rounded-lg mb-3 m-0">{{ $table->catatan }}</p>
                     @endif
 
@@ -181,6 +212,14 @@
                                 <option value="nonaktif">Nonaktif</option>
                             </select>
                         </div>
+                    </div>
+
+                    <div>
+                        <label for="f-tipe-pesanan" class="block font-semibold mb-1">Label Tipe Pesanan *</label>
+                        <select id="f-tipe-pesanan" name="tipe_pesanan" class="form-input bg-white" required>
+                            <option value="qr">Pesanan QR</option>
+                            <option value="non_qr">Pesanan non QR</option>
+                        </select>
                     </div>
 
                     <div>
@@ -406,8 +445,9 @@
             document.getElementById('f-nomor-meja').value = table.nomor_meja;
             document.getElementById('f-kapasitas').value = table.kapasitas;
             document.getElementById('f-status').value = table.status;
+            document.getElementById('f-tipe-pesanan').value = table.tipe_pesanan || 'qr';
             document.getElementById('f-lokasi').value = table.lokasi || '';
-            document.getElementById('f-catatan').value = table.catatan || '';
+            document.getElementById('f-catatan').value = (table.catatan && table.catatan !== 'Meja utama QR Self-Ordering') ? table.catatan : '';
         } else {
             title.textContent = 'Tambah Meja Baru';
             form.action = @js(route('kasir.meja.store'));
@@ -415,6 +455,7 @@
             document.getElementById('f-nomor-meja').value = '';
             document.getElementById('f-kapasitas').value = 4;
             document.getElementById('f-status').value = 'tersedia';
+            document.getElementById('f-tipe-pesanan').value = 'qr';
             document.getElementById('f-lokasi').value = 'Area Utama';
             document.getElementById('f-catatan').value = '';
         }

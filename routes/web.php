@@ -110,6 +110,11 @@ Route::middleware(['auth', 'role:kasir'])->prefix('kasir')->name('kasir.')->grou
     Route::patch('/pesanan-qr/{id}/status', [QrOrderController::class, 'updateStatus'])->name('qr.updateStatus');
     Route::patch('/pesanan-qr/{id}/verifikasi-pembayaran', [QrOrderController::class, 'verifyPayment'])->name('qr.verifyPayment');
 
+    // 2b. Panel Pengelolaan Pesanan non QR
+    Route::get('/pesanan-non-qr', [KasirController::class, 'nonQrIndex'])->name('nonqr.index');
+    Route::patch('/pesanan-non-qr/{id}/status', [KasirController::class, 'nonQrUpdateStatus'])->name('nonqr.updateStatus');
+    Route::patch('/pesanan-non-qr/{id}/tolak', [KasirController::class, 'nonQrReject'])->name('nonqr.reject');
+
     // 3. Menu & Kategori Produk
     Route::get('/menu', [KasirMenuController::class, 'index'])->name('menu.index');
     Route::get('/menu/tambah', [KasirMenuController::class, 'create'])->name('menu.create');
@@ -123,6 +128,8 @@ Route::middleware(['auth', 'role:kasir'])->prefix('kasir')->name('kasir.')->grou
     Route::get('/meja', [KasirTableController::class, 'index'])->name('meja.index');
     Route::post('/meja', [KasirTableController::class, 'store'])->name('meja.store');
     Route::put('/meja/{id}', [KasirTableController::class, 'update'])->name('meja.update');
+    Route::patch('/meja/{id}/tipe-pesanan', [KasirTableController::class, 'toggleOrderType'])->name('meja.toggleOrderType');
+    Route::patch('/meja/{id}/kosongkan', [KasirTableController::class, 'releaseTable'])->name('meja.release');
 
     // 5. Transaksi & Riwayat Pesanan (gabungan pembayaran & riwayat)
     Route::get('/transaksi', [KasirPaymentController::class, 'index'])->name('transaksi.index');

@@ -30,8 +30,8 @@ class DashboardController extends Controller
             ->where('payment_status', 'success')
             ->where('order_status', 'selesai')
             ->orderBy('updated_at', 'desc')
-            ->limit(15)
-            ->get();
+            ->paginate(5, ['*'], 'riwayat_page')
+            ->withQueryString();
 
         $stats = [
             'siap_antar' => $activeDeliveries->whereIn('order_status', ['baru', 'diproses'])->count(),

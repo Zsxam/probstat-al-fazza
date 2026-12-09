@@ -41,7 +41,7 @@ class UserSeeder extends Seeder
         User::firstOrCreate(
             ['email' => 'kuriralfazza@gmail.com'],
             [
-                'name' => 'Kang Budi (Kurir)',
+                'name' => 'Kang Budi',
                 'password' => Hash::make('password123'),
                 'role' => 'kurir',
                 'phone' => '081221315946',

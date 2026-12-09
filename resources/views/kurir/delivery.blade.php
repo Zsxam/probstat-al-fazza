@@ -88,8 +88,13 @@
         </div>
 
         <div>
-            <label class="block text-xs font-bold text-text-muted mb-1">Catatan ke Pelanggan (Opsional — tekan Enter untuk kirim)</label>
-            <input type="text" id="kurir-note" onkeydown="if(event.key==='Enter'){event.preventDefault();sendKurirStatus('dikirim', true);}" placeholder="Contoh: Sudah di depan gerbang" class="form-input w-full text-xs">
+            <label for="kurir-note" class="block text-xs font-bold text-text-muted mb-1">Catatan ke Pelanggan (Opsional)</label>
+            <div class="flex gap-2">
+                <input type="text" id="kurir-note" onkeydown="if(event.key==='Enter'){event.preventDefault();sendKurirNote();}" placeholder="Contoh: Sudah di depan gerbang" class="form-input flex-1 min-w-0 text-xs">
+                <button type="button" onclick="sendKurirNote()" class="shrink-0 bg-primary-brown hover:bg-dark-brown text-white border-none px-4 py-2 rounded-lg text-xs font-bold cursor-pointer transition inline-flex items-center gap-1.5 whitespace-nowrap">
+                    <i class="fa-solid fa-paper-plane"></i> Kirim
+                </button>
+            </div>
         </div>
 
         <div class="pt-1 space-y-2.5">
@@ -278,6 +283,15 @@
                 setTimeout(() => { window.location.href = "{{ route('kurir.dashboard') }}"; }, 1400);
             }
         }
+    }
+
+    function sendKurirNote() {
+        const noteInput = document.getElementById('kurir-note');
+        if (!noteInput || !noteInput.value.trim()) {
+            noteInput?.focus();
+            return;
+        }
+        sendKurirStatus('dikirim', true);
     }
 
     function confirmCompleteDelivery() {

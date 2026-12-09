@@ -81,7 +81,7 @@ class SelfOrderController extends Controller
             'items' => 'required|array|min:1',
             'items.*.id' => 'required|integer|exists:products,id',
             'items.*.qty' => 'required|integer|min:1',
-            'payment_method' => 'required|string|in:Bayar di Kasir,QRIS (Midtrans),Transfer (Midtrans)',
+            'payment_method' => 'required|string|in:QRIS (Midtrans),Transfer (Midtrans)',
             'customer_name' => 'nullable|string|max:100',
             'notes' => 'nullable|string|max:200',
         ], [
@@ -118,6 +118,10 @@ class SelfOrderController extends Controller
         }
 
         $transaction = $result['transaction'];
+        $diningTable->update([
+            'status' => 'terisi',
+            'tipe_pesanan' => 'qr',
+        ]);
         $statusUrl = route('order.status', [
             'invoice' => $transaction->invoice_number,
             'token' => $transaction->token,

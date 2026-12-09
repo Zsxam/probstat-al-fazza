@@ -116,27 +116,63 @@
     </div>
 
     <!-- Completed History -->
-    <div>
-        <h2 class="text-base font-extrabold text-dark-brown mb-3 flex items-center gap-2">
-            <i class="fa-solid fa-circle-check text-success"></i> Riwayat Pengantaran Selesai
-        </h2>
-        <div class="bg-white rounded-xl shadow-xs border border-border-cream overflow-x-auto">
-            <table class="w-full text-left border-collapse text-xs md:text-sm">
+    <div id="riwayat-pengantaran">
+        <div class="flex items-center justify-between gap-2 mb-3">
+            <h2 class="text-base font-extrabold text-dark-brown m-0 flex items-center gap-2">
+                <i class="fa-solid fa-circle-check text-success"></i> Riwayat Pengantaran Selesai
+                <span class="text-xs font-bold bg-green-50 text-success border border-green-200 px-2 py-0.5 rounded-full">
+                    {{ $completedDeliveries->total() }}
+                </span>
+            </h2>
+        </div>
+
+        <!-- Tampilan Mobile: Kartu vertikal rapi tanpa scroll horizontal -->
+        <div class="md:hidden space-y-3">
+            @forelse($completedDeliveries as $done)
+                <div class="bg-white rounded-2xl p-4 shadow-xs border border-border-cream">
+                    <div class="flex items-start justify-between gap-2 mb-1.5">
+                        <div class="min-w-0">
+                            <div class="font-extrabold text-sm text-dark-brown truncate">{{ $done->customer_name }}</div>
+                            <div class="text-[11px] font-mono text-text-light mt-0.5">{{ $done->invoice_number }}</div>
+                        </div>
+                        <span class="shrink-0 bg-green-50 text-success border border-green-200 px-2.5 py-0.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap">
+                            <i class="fa-solid fa-check text-[10px]"></i> Selesai
+                        </span>
+                    </div>
+                    <div class="text-xs text-text-medium leading-relaxed break-words mt-2 pt-2 border-t border-border-light flex items-start gap-2">
+                        <i class="fa-solid fa-location-dot text-primary-brown mt-0.5 shrink-0"></i>
+                        <span>{{ $done->delivery_address }}</span>
+                    </div>
+                    <div class="mt-2 flex items-center gap-1.5 text-[11px] text-success font-semibold">
+                        <i class="fa-regular fa-clock"></i>
+                        <span>Selesai {{ $done->updated_at->format('d M Y, H:i') }}</span>
+                    </div>
+                </div>
+            @empty
+                <div class="bg-white rounded-2xl p-6 text-center border border-dashed border-border-medium text-xs text-text-light">
+                    Belum ada riwayat pengantaran selesai.
+                </div>
+            @endforelse
+        </div>
+
+        <!-- Tampilan Tablet/Desktop: Tabel rapi -->
+        <div class="hidden md:block bg-white rounded-xl shadow-xs border border-border-cream overflow-hidden">
+            <table class="w-full text-left border-collapse text-sm">
                 <thead>
                     <tr class="bg-bg-light border-b border-border-light">
                         <th class="py-3 px-4">Invoice</th>
                         <th class="py-3 px-4">Pelanggan</th>
                         <th class="py-3 px-4">Alamat</th>
-                        <th class="py-3 px-4">Waktu Selesai</th>
+                        <th class="py-3 px-4 whitespace-nowrap">Waktu Selesai</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse($completedDeliveries as $done)
-                        <tr class="border-b border-border-light">
-                            <td class="py-3 px-4 font-bold text-dark-brown">{{ $done->invoice_number }}</td>
-                            <td class="py-3 px-4">{{ $done->customer_name }}</td>
-                            <td class="py-3 px-4 max-w-xs truncate">{{ $done->delivery_address }}</td>
-                            <td class="py-3 px-4 text-success font-semibold">{{ $done->updated_at->format('d M Y, H:i') }}</td>
+                        <tr class="border-b border-border-light hover:bg-gray-50">
+                            <td class="py-3 px-4 font-bold font-mono text-xs text-dark-brown whitespace-nowrap">{{ $done->invoice_number }}</td>
+                            <td class="py-3 px-4 font-semibold text-dark-brown">{{ $done->customer_name }}</td>
+                            <td class="py-3 px-4 text-text-medium">{{ $done->delivery_address }}</td>
+                            <td class="py-3 px-4 text-success font-semibold whitespace-nowrap">{{ $done->updated_at->format('d M Y, H:i') }}</td>
                         </tr>
                     @empty
                         <tr>
@@ -146,6 +182,34 @@
                 </tbody>
             </table>
         </div>
+
+        @if($completedDeliveries->hasPages())
+            <div class="mt-4 flex items-center justify-between gap-2">
+                @if($completedDeliveries->onFirstPage())
+                    <span class="px-3.5 py-2 rounded-xl text-xs font-bold bg-gray-100 text-text-light cursor-not-allowed inline-flex items-center gap-1.5">
+                        <i class="fa-solid fa-chevron-left text-[10px]"></i> Sebelumnya
+                    </span>
+                @else
+                    <a href="{{ $completedDeliveries->previousPageUrl() }}#riwayat-pengantaran" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-white border border-border-cream text-dark-brown hover:bg-bg-cream no-underline inline-flex items-center gap-1.5 shadow-xs transition">
+                        <i class="fa-solid fa-chevron-left text-[10px]"></i> Sebelumnya
+                    </a>
+                @endif
+
+                <span class="text-xs font-bold text-dark-brown">
+                    Halaman {{ $completedDeliveries->currentPage() }} / {{ $completedDeliveries->lastPage() }}
+                </span>
+
+                @if($completedDeliveries->hasMorePages())
+                    <a href="{{ $completedDeliveries->nextPageUrl() }}#riwayat-pengantaran" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-primary-brown hover:bg-dark-brown text-white no-underline inline-flex items-center gap-1.5 shadow-xs transition">
+                        Berikutnya <i class="fa-solid fa-chevron-right text-[10px]"></i>
+                    </a>
+                @else
+                    <span class="px-3.5 py-2 rounded-xl text-xs font-bold bg-gray-100 text-text-light cursor-not-allowed inline-flex items-center gap-1.5">
+                        Berikutnya <i class="fa-solid fa-chevron-right text-[10px]"></i>
+                    </span>
+                @endif
+            </div>
+        @endif
     </div>
 @endsection
 

@@ -15,6 +15,7 @@ class DiningTable extends Model
         'kapasitas',
         'lokasi',
         'status',
+        'tipe_pesanan',
         'catatan',
     ];
 

@@ -319,7 +319,6 @@
             <div class="mb-4">
                 <label for="qr-payment-method" class="block font-bold mb-1.5 text-sm">Metode Pembayaran</label>
                 <select id="qr-payment-method" onchange="updateQrPaymentHint()" class="w-full py-2.5 px-3.5 border border-border-medium rounded-lg text-sm sm:text-base outline-none transition duration-300 focus:border-primary-brown bg-white">
-                    <option value="Bayar di Kasir">Bayar di Kasir</option>
                     <option value="QRIS (Midtrans)">QRIS (Midtrans)</option>
                     <option value="Transfer (Midtrans)">Transfer / E-Wallet (Midtrans)</option>
                 </select>
@@ -327,8 +326,8 @@
 
             <div id="qr-payment-info" class="text-center mb-5 bg-bg-cream p-4 rounded-lg border border-dashed border-primary-brown">
                 <div id="qr-payment-hint" class="text-sm text-text-medium">
-                    <p class="font-bold text-dark-brown m-0 mb-1"><i class="fa-solid fa-cash-register"></i> Bayar di Kasir</p>
-                    <p class="m-0">Pesanan akan langsung dikirim. Silakan lakukan pembayaran sesuai total tagihan di meja kasir.</p>
+                    <p class="font-bold text-dark-brown m-0 mb-1"><i class="fa-solid fa-qrcode"></i> Pembayaran Digital Midtrans</p>
+                    <p class="m-0">Klik <strong>Kirim Pesanan</strong> untuk menuju halaman status pesanan, lalu tekan <strong>Bayar Sekarang</strong> untuk memilih QRIS / E-Wallet / Transfer.</p>
                 </div>
                 <div id="qr-snap-container" class="hidden mt-3"></div>
             </div>
@@ -952,20 +951,12 @@
         }
 
         function updateQrPaymentHint() {
-            const method = document.getElementById('qr-payment-method').value;
             const hint = document.getElementById('qr-payment-hint');
-
-            if (method === 'Bayar di Kasir') {
-                hint.innerHTML = `
-                    <p class="font-bold text-dark-brown m-0 mb-1"><i class="fa-solid fa-cash-register"></i> Bayar di Kasir</p>
-                    <p class="m-0">Pesanan akan langsung dikirim. Silakan lakukan pembayaran sesuai total tagihan di meja kasir.</p>
-                `;
-            } else {
-                hint.innerHTML = `
-                    <p class="font-bold text-dark-brown m-0 mb-1"><i class="fa-solid fa-qrcode"></i> Pembayaran Digital Midtrans</p>
-                    <p class="m-0">Klik <strong>Kirim Pesanan</strong> untuk menuju halaman status pesanan, lalu tekan <strong>Bayar Sekarang</strong> untuk memilih QRIS / E-Wallet / Transfer.</p>
-                `;
-            }
+            if (!hint) return;
+            hint.innerHTML = `
+                <p class="font-bold text-dark-brown m-0 mb-1"><i class="fa-solid fa-qrcode"></i> Pembayaran Digital Midtrans</p>
+                <p class="m-0">Klik <strong>Kirim Pesanan</strong> untuk menuju halaman status pesanan, lalu tekan <strong>Bayar Sekarang</strong> untuk memilih QRIS / E-Wallet / Transfer.</p>
+            `;
         }
 
         function openQrOrderModal() {

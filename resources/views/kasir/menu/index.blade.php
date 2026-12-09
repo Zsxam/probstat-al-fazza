@@ -6,11 +6,8 @@
     <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
         <div>
             <h1 class="text-xl lg:text-3xl font-bold m-0 mb-1.5"><i class="fa-solid fa-utensils text-primary-brown mr-1.5"></i> Menu &amp; Kategori Produk</h1>
-            <p class="m-0 text-text-muted">Kelola daftar makanan, minuman, harga, foto, deskripsi, dan status ketersediaan menu.</p>
+            <p class="m-0 text-text-muted">Daftar makanan, minuman, harga, foto, deskripsi, dan status ketersediaan menu (pengelolaan menu dilakukan di Panel Admin).</p>
         </div>
-        <a href="{{ route('kasir.menu.create') }}" class="bg-success text-white py-2.5 px-5 rounded-lg font-bold hover:bg-green-700 transition no-underline text-sm whitespace-nowrap">
-            <i class="fa-solid fa-plus"></i> Tambah Menu Baru
-        </a>
     </div>
 
     @if(session('success'))
@@ -106,7 +103,6 @@
                     <th class="bg-primary-brown text-white py-3 px-4">Kategori</th>
                     <th class="bg-primary-brown text-white py-3 px-4">Harga</th>
                     <th class="bg-primary-brown text-white py-3 px-4">Stok &amp; Ketersediaan</th>
-                    <th class="bg-primary-brown text-white py-3 px-4">Aksi</th>
                 </tr>
             </thead>
             <tbody>
@@ -154,35 +150,10 @@
                                 @endif
                             </div>
                         </td>
-                        <td class="py-3 px-4 border-b border-border-light whitespace-nowrap">
-                            <div class="flex items-center gap-1.5">
-                                <form action="{{ route('kasir.menu.toggleAvailability', $p->id) }}" method="POST" class="inline">
-                                    @csrf
-                                    @method('PATCH')
-                                    <button type="submit" title="{{ $p->is_available ? 'Nonaktifkan Menu' : 'Aktifkan Menu' }}"
-                                            class="py-1.5 px-2.5 rounded text-xs font-bold border-none cursor-pointer transition {{ $p->is_available ? 'bg-amber-100 text-amber-900 hover:bg-amber-200' : 'bg-green-100 text-green-800 hover:bg-green-200' }}">
-                                        <i class="fa-solid {{ $p->is_available ? 'fa-toggle-on' : 'fa-toggle-off' }}"></i>
-                                        {{ $p->is_available ? 'Nonaktifkan' : 'Aktifkan' }}
-                                    </button>
-                                </form>
-
-                                <a href="{{ route('kasir.menu.edit', $p->id) }}" class="py-1.5 px-2.5 rounded bg-primary-brown text-white text-xs font-bold no-underline hover:bg-dark-brown transition" title="Ubah Menu">
-                                    <i class="fa-solid fa-pen"></i>
-                                </a>
-
-                                <form id="delete-menu-{{ $p->id }}" action="{{ route('kasir.menu.destroy', $p->id) }}" method="POST" class="inline">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="button" onclick="confirmDeleteMenu({{ $p->id }}, @js($p->nama))" class="py-1.5 px-2.5 rounded bg-danger text-white text-xs font-bold border-none cursor-pointer hover:bg-red-700 transition" title="Hapus Menu">
-                                        <i class="fa-solid fa-trash"></i>
-                                    </button>
-                                </form>
-                            </div>
-                        </td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="6" class="text-center text-text-light p-8">Belum ada menu yang sesuai dengan pencarian/filter.</td>
+                        <td colspan="5" class="text-center text-text-light p-8">Belum ada menu yang sesuai dengan pencarian/filter.</td>
                     </tr>
                 @endforelse
             </tbody>
@@ -193,22 +164,3 @@
         {{ $products->links('vendor.pagination.admin') }}
     </div>
 @endsection
-
-@push('scripts')
-<script>
-    function confirmDeleteMenu(id, nama) {
-        Swal.fire({
-            title: 'Hapus Menu?',
-            text: `Menu "${nama}" akan dihapus dari daftar katalog.`,
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonText: 'Ya, Hapus',
-            cancelButtonText: 'Batal'
-        }).then((result) => {
-            if (result.isConfirmed) {
-                document.getElementById('delete-menu-' + id).submit();
-            }
-        });
-    }
-</script>
-@endpush

@@ -21,7 +21,7 @@
             <div class="space-y-5">
                 <div>
                     <label class="block font-bold text-sm mb-1.5">Nama Lengkap Kurir *</label>
-                    <input type="text" name="name" value="{{ old('name', $courier->name ?? '') }}" required placeholder="Contoh: Kang Budi (Kurir)" class="form-input">
+                    <input type="text" name="name" value="{{ old('name', $courier->name ?? '') }}" required placeholder="Contoh: Kang Budi" class="form-input">
                     @error('name') <span class="text-danger text-xs mt-1 block">{{ $message }}</span> @enderror
                 </div>
 

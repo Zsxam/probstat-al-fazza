@@ -144,17 +144,17 @@
                 @endphp
 
                 <div class="relative pt-2 pb-4" id="stepper-container">
-                    <div class="hidden sm:block absolute top-8 left-[10%] right-[10%] h-1.5 bg-gray-200 rounded-full z-0">
+                    <div class="absolute top-6 sm:top-8 {{ $isQr ? 'left-[10%] right-[10%]' : 'left-[12.5%] right-[12.5%]' }} h-1 sm:h-1.5 bg-gray-200 rounded-full z-0">
                         <div id="stepper-progress-bar" class="h-full bg-primary-brown rounded-full transition-all duration-500" style="width: 0%;"></div>
                     </div>
 
-                    <div class="grid grid-cols-2 {{ $isQr ? 'sm:grid-cols-5' : 'sm:grid-cols-4' }} gap-4 relative z-10">
+                    <div class="grid {{ $isQr ? 'grid-cols-5' : 'grid-cols-4' }} gap-1 sm:gap-4 relative z-10">
                         @foreach($steps as $idx => $step)
                             <div class="step-item flex flex-col items-center text-center" data-step-index="{{ $idx }}" data-step-key="{{ $step['key'] }}">
-                                <div class="step-circle w-12 h-12 rounded-full flex items-center justify-center text-lg font-bold border-4 border-white shadow-md transition-all duration-300 bg-gray-200 text-gray-500">
+                                <div class="step-circle w-9 h-9 sm:w-12 sm:h-12 rounded-full flex items-center justify-center text-sm sm:text-lg font-bold border-2 sm:border-4 border-white shadow-md transition-all duration-300 bg-gray-200 text-gray-500">
                                     <i class="fa-solid {{ $step['icon'] }}"></i>
                                 </div>
-                                <span class="step-label mt-2.5 text-xs md:text-sm font-bold text-gray-400 transition-colors">{{ $step['label'] }}</span>
+                                <span class="step-label mt-2 sm:mt-2.5 text-[10px] sm:text-xs md:text-sm leading-tight font-bold text-gray-400 transition-colors">{{ $step['label'] }}</span>
                             </div>
                         @endforeach
                     </div>
@@ -308,8 +308,8 @@
                     </div>
 
                     @if(in_array($transaction->order_type, ['online', 'custom-order']))
-                        <div class="mt-4 pt-3 border-t border-dashed border-border-light flex justify-between items-center text-sm text-text-muted">
-                            <span>
+                        <div class="mt-4 pt-3 border-t border-dashed border-border-light flex justify-between items-center gap-3 text-sm text-text-muted">
+                            <span class="min-w-0">
                                 Ongkos Kirim
                                 @if($trackingPayload['is_expedition_order'])
                                     ({{ $trackingPayload['expedition_service'] ?? 'Ekspedisi' }})
@@ -319,57 +319,27 @@
                                     (Kurir Al-Fazza{{ $trackingPayload['shipping_distance_km'] ? ' • ~' . number_format($trackingPayload['shipping_distance_km'], 1) . ' km' : '' }})
                                 @endif
                             </span>
-                            <span class="font-bold {{ ($trackingPayload['shipping_cost'] ?? 0) > 0 ? 'text-dark-brown' : 'text-success' }}">
+                            <span class="font-bold whitespace-nowrap shrink-0 {{ ($trackingPayload['shipping_cost'] ?? 0) > 0 ? 'text-dark-brown' : 'text-success' }}">
                                 {{ ($trackingPayload['shipping_cost'] ?? 0) > 0 ? 'Rp ' . number_format($trackingPayload['shipping_cost'], 0, ',', '.') : 'Gratis (Rp 0)' }}
                             </span>
                         </div>
                     @endif
 
-                    <div class="mt-4 pt-4 border-t-2 border-border-cream flex justify-between items-center text-lg font-extrabold text-dark-brown">
+                    <div class="mt-4 pt-4 border-t-2 border-border-cream flex justify-between items-center gap-3 text-lg font-extrabold text-dark-brown">
                         <span>Total Pembayaran</span>
-                        <span class="text-primary-brown">Rp {{ number_format($transaction->total_amount, 0, ',', '.') }}</span>
+                        <span class="text-primary-brown whitespace-nowrap shrink-0">Rp {{ number_format($transaction->total_amount, 0, ',', '.') }}</span>
                     </div>
                 </div>
             </div>
         </div>
     @else
-        <!-- Hybrid Tracking: 1. Kotak Pencarian Manual (selalu tersedia meski cache terhapus / beda perangkat) -->
-        <div class="bg-white rounded-2xl p-6 md:p-8 shadow-[0_4px_20px_rgba(166,124,82,0.1)] border border-border-cream mb-8">
-            <div class="text-center mb-5">
-                <span class="inline-flex items-center gap-2 bg-bg-warning-light text-text-warning-dark px-3.5 py-1 rounded-full text-xs font-bold mb-2.5">
-                    <i class="fa-solid fa-location-crosshairs"></i> LIVE ORDER TRACKING &amp; SAME-DAY MAP
-                </span>
-                <h1 class="text-2xl md:text-3xl font-extrabold text-dark-brown m-0 mb-1.5">Lacak Pesanan Anda</h1>
-                <p class="text-text-muted text-xs md:text-sm m-0">
-                    Masukkan Nomor Invoice (<strong>ALF-...</strong> / <strong>CST-...</strong> / <strong>QR-...</strong>) atau Kode Pendek QR (misal: <strong>MRK-01</strong>) dari email/struk Anda.
-                </p>
-            </div>
-
-            <form action="{{ route('tracking.index') }}" method="GET" class="flex flex-col sm:flex-row gap-3 max-w-2xl mx-auto">
-                <div class="relative flex-1">
-                    <i class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-text-light"></i>
-                    <input
-                        type="text"
-                        name="invoice"
-                        value="{{ $query }}"
-                        placeholder="Masukkan No. Invoice atau Kode Pesanan QR..."
-                        required
-                        class="w-full pl-11 pr-4 py-3.5 border-2 border-border-medium rounded-xl text-sm md:text-base outline-none focus:border-primary-brown transition"
-                    >
-                </div>
-                <button type="submit" class="bg-primary-brown text-white px-7 py-3.5 rounded-xl font-bold text-sm md:text-base border-none cursor-pointer hover:bg-dark-brown transition flex items-center justify-center gap-2 shadow-xs">
-                    <i class="fa-solid fa-route"></i> Lacak Sekarang
-                </button>
-            </form>
-        </div>
-
-        <!-- Hybrid Tracking: 2. Daftar Draft Pesanan Aktif di Perangkat Ini (localStorage) -->
+        <!-- Daftar Draft Pesanan Aktif di Perangkat Ini (localStorage) -->
         <div class="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
                 <h2 class="text-xl md:text-2xl font-extrabold text-dark-brown m-0 flex items-center gap-2.5">
-                    <i class="fa-solid fa-receipt text-primary-brown"></i> Draft Pesanan di Perangkat Ini
+                    <i class="fa-solid fa-receipt text-primary-brown"></i> Draft Pesanan
                 </h2>
-                <p class="text-xs md:text-sm text-text-muted m-0 mt-1">Akses cepat 1-klik untuk pesanan aktif yang dibuat dari browser ini (jika data browser terhapus, gunakan kotak pencarian di atas).</p>
+                <p class="text-xs md:text-sm text-text-muted m-0 mt-1">Daftar pesanan aktif Anda yang sedang diproses atau menunggu pembayaran.</p>
             </div>
         </div>
 
@@ -646,15 +616,15 @@
             const label = el.querySelector('.step-label');
 
             if (currentIdx >= 0 && idx < currentIdx) {
-                circle.className = 'step-circle w-12 h-12 rounded-full flex items-center justify-center text-lg font-bold border-4 border-white shadow-md transition-all duration-300 bg-success text-white';
-                label.className = 'step-label mt-2.5 text-xs md:text-sm font-bold text-success transition-colors';
+                circle.className = 'step-circle w-9 h-9 sm:w-12 sm:h-12 rounded-full flex items-center justify-center text-sm sm:text-lg font-bold border-2 sm:border-4 border-white shadow-md transition-all duration-300 bg-success text-white';
+                label.className = 'step-label mt-2 sm:mt-2.5 text-[10px] sm:text-xs md:text-sm leading-tight font-bold text-success transition-colors';
             } else if (currentIdx >= 0 && idx === currentIdx) {
                 const shouldWiggle = ['diproses', 'siap_disajikan', 'dikirim'].includes(el.dataset.stepKey);
-                circle.className = 'step-circle w-12 h-12 rounded-full flex items-center justify-center text-lg font-bold border-4 border-white shadow-lg transition-all duration-300 bg-primary-brown text-white ring-4 ring-primary-brown/25 ' + (shouldWiggle ? 'alfazza-step-wiggle' : 'scale-110');
-                label.className = 'step-label mt-2.5 text-xs md:text-sm font-extrabold text-dark-brown transition-colors';
+                circle.className = 'step-circle w-9 h-9 sm:w-12 sm:h-12 rounded-full flex items-center justify-center text-sm sm:text-lg font-bold border-2 sm:border-4 border-white shadow-lg transition-all duration-300 bg-primary-brown text-white ring-4 ring-primary-brown/25 ' + (shouldWiggle ? 'alfazza-step-wiggle' : 'scale-110');
+                label.className = 'step-label mt-2 sm:mt-2.5 text-[10px] sm:text-xs md:text-sm leading-tight font-extrabold text-dark-brown transition-colors';
             } else {
-                circle.className = 'step-circle w-12 h-12 rounded-full flex items-center justify-center text-lg font-bold border-4 border-white shadow-md transition-all duration-300 bg-gray-200 text-gray-400';
-                label.className = 'step-label mt-2.5 text-xs md:text-sm font-bold text-gray-400 transition-colors';
+                circle.className = 'step-circle w-9 h-9 sm:w-12 sm:h-12 rounded-full flex items-center justify-center text-sm sm:text-lg font-bold border-2 sm:border-4 border-white shadow-md transition-all duration-300 bg-gray-200 text-gray-400';
+                label.className = 'step-label mt-2 sm:mt-2.5 text-[10px] sm:text-xs md:text-sm leading-tight font-bold text-gray-400 transition-colors';
             }
         });
     }

@@ -20,7 +20,8 @@ class TableController extends Controller
                 'kapasitas' => 4,
                 'lokasi' => 'Area Utama',
                 'status' => 'tersedia',
-                'catatan' => 'Meja utama QR Self-Ordering',
+                'tipe_pesanan' => 'qr',
+                'catatan' => null,
             ]);
         }
 
@@ -73,6 +74,7 @@ class TableController extends Controller
             'kapasitas' => 'required|integer|min:1|max:50',
             'lokasi' => 'nullable|string|max:100',
             'status' => 'required|string|in:tersedia,terisi,nonaktif',
+            'tipe_pesanan' => 'nullable|string|in:qr,non_qr',
             'catatan' => 'nullable|string|max:255',
         ], [
             'nomor_meja.required' => 'Nomor atau nama meja wajib diisi.',
@@ -95,6 +97,7 @@ class TableController extends Controller
             'kapasitas' => $validated['kapasitas'],
             'lokasi' => $validated['lokasi'] ?? 'Area Utama',
             'status' => $validated['status'],
+            'tipe_pesanan' => $validated['tipe_pesanan'] ?? 'qr',
             'catatan' => $validated['catatan'] ?? null,
         ]);
 
@@ -110,6 +113,7 @@ class TableController extends Controller
             'kapasitas' => 'required|integer|min:1|max:50',
             'lokasi' => 'nullable|string|max:100',
             'status' => 'required|string|in:tersedia,terisi,nonaktif',
+            'tipe_pesanan' => 'nullable|string|in:qr,non_qr',
             'catatan' => 'nullable|string|max:255',
         ]);
 
@@ -130,6 +134,7 @@ class TableController extends Controller
             'kapasitas' => $validated['kapasitas'],
             'lokasi' => $validated['lokasi'] ?? 'Area Utama',
             'status' => $validated['status'],
+            'tipe_pesanan' => $validated['tipe_pesanan'] ?? ($table->tipe_pesanan ?: 'qr'),
             'catatan' => $validated['catatan'] ?? null,
         ]);
 
@@ -141,5 +146,41 @@ class TableController extends Controller
         }
 
         return redirect()->route('kasir.meja.index')->with('success', 'Data meja "' . $table->nomor_meja . '" berhasil diperbarui.');
+    }
+
+    public function toggleOrderType(Request $request, $id)
+    {
+        $table = DiningTable::findOrFail($id);
+        $validated = $request->validate([
+            'tipe_pesanan' => 'required|string|in:qr,non_qr',
+        ]);
+
+        $table->update([
+            'tipe_pesanan' => $validated['tipe_pesanan'],
+        ]);
+
+        $label = $validated['tipe_pesanan'] === 'non_qr' ? 'Pesanan non QR' : 'Pesanan QR';
+
+        return redirect()->route('kasir.meja.index')->with('success', 'Label meja "' . $table->nomor_meja . '" diubah menjadi ' . $label . '.');
+    }
+
+    public function releaseTable($id)
+    {
+        $table = DiningTable::findOrFail($id);
+
+        // Selesaikan pesanan QR yang sudah lunas & batalkan pesanan QR belum bayar yang ditinggalkan di meja ini
+        $activeQrOrders = $table->activeOrders()->get();
+        foreach ($activeQrOrders as $qrOrder) {
+            if ($qrOrder->payment_status === 'success') {
+                $qrOrder->update(['order_status' => 'selesai']);
+                app(\App\Services\WebPushService::class)->notifyOrderStatusChanged($qrOrder, 'selesai');
+            } else {
+                app(\App\Services\CheckoutService::class)->rejectQrOrder($qrOrder);
+            }
+        }
+
+        $table->update(['status' => 'tersedia']);
+
+        return redirect()->route('kasir.meja.index')->with('success', 'Meja "' . $table->nomor_meja . '" telah dikosongkan dan siap digunakan kembali.');
     }
 }

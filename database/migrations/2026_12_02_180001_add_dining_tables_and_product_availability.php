@@ -37,7 +37,7 @@ return new class extends Migration
                 'kapasitas' => 4,
                 'lokasi' => 'Area Utama',
                 'status' => 'tersedia',
-                'catatan' => 'Meja utama QR Self-Ordering',
+                'catatan' => null,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);

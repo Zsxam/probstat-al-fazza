@@ -31,6 +31,12 @@
             <div class="text-sm mb-4 ">
                 <p><span class="inline-block w-20">No</span>: {{ $transaksi->invoice_number }}</p>
                 <p><span class="inline-block w-20">Kasir</span>: {{ Auth::user()->name }}</p>
+                @if(!empty($transaksi->table_number))
+                    <p><span class="inline-block w-20">Meja</span>: {{ $transaksi->table_number }}</p>
+                @endif
+                @if(!empty($transaksi->customer_name) && $transaksi->customer_name !== 'Pelanggan Toko')
+                    <p><span class="inline-block w-20">Pelanggan</span>: {{ $transaksi->customer_name }}</p>
+                @endif
                 <p><span class="inline-block w-20">Tanggal</span>: {{ $transaksi->created_at->format('d/m/Y H:i') }}</p>
                 <div class="border-t border-dashed border-black my-[15px]"></div>
             </div>
@@ -73,12 +79,16 @@
             </div>
         </div>
 
-        <div class="mt-[30px] flex gap-[15px]">
-            <a href="{{ route('kasir.pos') }}" class="py-3 px-6 rounded-lg font-bold cursor-pointer no-underline inline-block border-none text-base bg-primary-brown text-white hover:bg-dark-brown transition">
+        <div class="mt-[30px] flex flex-wrap justify-center gap-[12px]">
+            <a href="{{ route('kasir.nonqr.index') }}" class="py-3 px-5 rounded-lg font-bold cursor-pointer no-underline inline-block border-none text-sm sm:text-base bg-dark-brown text-white hover:opacity-90 transition">
+                <i class="fa-solid fa-clipboard-list"></i>
+                <span>Panel Pesanan non QR</span>
+            </a>
+            <a href="{{ route('kasir.pos') }}" class="py-3 px-5 rounded-lg font-bold cursor-pointer no-underline inline-block border-none text-sm sm:text-base bg-primary-brown text-white hover:bg-dark-brown transition">
                 <i class="fa-solid fa-cart-plus"></i> 
                 <span>Transaksi Baru</span>
             </a>
-            <a href="{{ route('kasir.cetak', $transaksi->id) }}" target="_blank" class="py-3 px-6 rounded-lg font-bold cursor-pointer no-underline inline-block border-none text-base bg-btn-navy text-white hover:bg-btn-navy-hover transition">
+            <a href="{{ route('kasir.cetak', $transaksi->id) }}" target="_blank" class="py-3 px-5 rounded-lg font-bold cursor-pointer no-underline inline-block border-none text-sm sm:text-base bg-btn-navy text-white hover:bg-btn-navy-hover transition">
                 <i class="fa-solid fa-print"></i> 
                 <span>Cetak Struk</span>
             </a>

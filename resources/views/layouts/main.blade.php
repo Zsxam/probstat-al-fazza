@@ -56,21 +56,21 @@
         </nav>
         <div class="fixed inset-0 bg-black/50 z-[1040] opacity-0 invisible transition-all duration-300 ease [&.active]:opacity-100 [&.active]:visible" id="nav-overlay"></div>
 
-        <div class="fixed top-0 -right-full w-full sm:w-96 h-screen bg-white shadow-[-5px_0_15px_rgba(0,0,0,0.1)] z-[1200] transition-[right] duration-400 ease-in-out flex flex-col [&.active]:right-0" id="cart-sidebar">
-            <div class="flex justify-between items-center p-5 border-b border-border-light">
-                <h3 class="m-0 text-lg font-bold">Keranjang</h3>
+        <div class="fixed top-0 bottom-0 -right-full w-full sm:w-96 h-[100dvh] max-h-[100dvh] bg-white shadow-[-5px_0_15px_rgba(0,0,0,0.1)] z-[1200] transition-[right] duration-400 ease-in-out flex flex-col [&.active]:right-0" id="cart-sidebar">
+            <div class="shrink-0 flex justify-between items-center p-4 sm:p-5 border-b border-border-light">
+                <h3 class="m-0 text-base sm:text-lg font-bold">Keranjang</h3>
                 <button id="close-cart" class="bg-transparent border-none text-2xl cursor-pointer text-text-dark"><i class="fas fa-times"></i></button>
             </div>
             
-            <div id="cart-items" class="grow p-5 overflow-y-auto">
+            <div id="cart-items" class="grow min-h-0 p-4 sm:p-5 overflow-y-auto">
             </div>
 
-            <div class="p-5 border-t border-border-light bg-white">
-                <div class="flex justify-between mb-4 font-bold text-lg">
+            <div class="shrink-0 p-4 sm:p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] border-t border-border-light bg-white">
+                <div class="flex justify-between items-center mb-3.5 font-bold text-base sm:text-lg">
                     <span>Total :</span>
                     <span id="cart-total">Rp 0</span> 
                 </div>
-                <button class="btn-checkout w-full p-4 bg-primary-brown text-white border-none rounded-lg cursor-pointer font-bold transition-colors duration-300 hover:bg-dark-brown">BELI SEKARANG</button>
+                <button class="btn-checkout w-full py-3.5 px-4 bg-primary-brown text-white border-none rounded-xl cursor-pointer font-bold text-sm sm:text-base transition-colors duration-300 hover:bg-dark-brown">BELI SEKARANG</button>
             </div>
         </div>
 
