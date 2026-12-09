@@ -608,7 +608,11 @@
         const currentIdx = orderStatus === 'ditolak' ? -1 : Math.max(0, STATUS_ORDER.indexOf(orderStatus));
         const percent = currentIdx < 0 ? 0 : (currentIdx / (STATUS_ORDER.length - 1)) * 100;
         const bar = document.getElementById('stepper-progress-bar');
-        if (bar) bar.style.width = percent + '%';
+        if (bar) {
+            bar.style.width = percent + '%';
+            bar.classList.toggle('bg-success', orderStatus === 'selesai');
+            bar.classList.toggle('bg-primary-brown', orderStatus !== 'selesai');
+        }
 
         document.querySelectorAll('.step-item').forEach((el) => {
             const idx = parseInt(el.dataset.stepIndex, 10);
@@ -619,9 +623,15 @@
                 circle.className = 'step-circle w-9 h-9 sm:w-12 sm:h-12 rounded-full flex items-center justify-center text-sm sm:text-lg font-bold border-2 sm:border-4 border-white shadow-md transition-all duration-300 bg-success text-white';
                 label.className = 'step-label mt-2 sm:mt-2.5 text-[10px] sm:text-xs md:text-sm leading-tight font-bold text-success transition-colors';
             } else if (currentIdx >= 0 && idx === currentIdx) {
+                const isFinalDone = el.dataset.stepKey === 'selesai';
                 const shouldWiggle = ['diproses', 'siap_disajikan', 'dikirim'].includes(el.dataset.stepKey);
-                circle.className = 'step-circle w-9 h-9 sm:w-12 sm:h-12 rounded-full flex items-center justify-center text-sm sm:text-lg font-bold border-2 sm:border-4 border-white shadow-lg transition-all duration-300 bg-primary-brown text-white ring-4 ring-primary-brown/25 ' + (shouldWiggle ? 'alfazza-step-wiggle' : 'scale-110');
-                label.className = 'step-label mt-2 sm:mt-2.5 text-[10px] sm:text-xs md:text-sm leading-tight font-extrabold text-dark-brown transition-colors';
+                if (isFinalDone) {
+                    circle.className = 'step-circle w-9 h-9 sm:w-12 sm:h-12 rounded-full flex items-center justify-center text-sm sm:text-lg font-bold border-2 sm:border-4 border-white shadow-lg transition-all duration-300 bg-success text-white ring-4 ring-success/25 scale-120';
+                    label.className = 'step-label mt-2.5 sm:mt-3 text-[11px] sm:text-sm md:text-base leading-tight font-extrabold text-success transition-colors';
+                } else {
+                    circle.className = 'step-circle w-9 h-9 sm:w-12 sm:h-12 rounded-full flex items-center justify-center text-sm sm:text-lg font-bold border-2 sm:border-4 border-white shadow-lg transition-all duration-300 bg-primary-brown text-white ring-4 ring-primary-brown/25 ' + (shouldWiggle ? 'alfazza-step-wiggle' : 'scale-110');
+                    label.className = 'step-label mt-2 sm:mt-2.5 text-[10px] sm:text-xs md:text-sm leading-tight font-extrabold text-dark-brown transition-colors';
+                }
             } else {
                 circle.className = 'step-circle w-9 h-9 sm:w-12 sm:h-12 rounded-full flex items-center justify-center text-sm sm:text-lg font-bold border-2 sm:border-4 border-white shadow-md transition-all duration-300 bg-gray-200 text-gray-400';
                 label.className = 'step-label mt-2 sm:mt-2.5 text-[10px] sm:text-xs md:text-sm leading-tight font-bold text-gray-400 transition-colors';
