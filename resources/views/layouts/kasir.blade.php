@@ -47,7 +47,7 @@
     $navLink = 'flex items-center justify-between gap-2 text-white/90 no-underline py-2.5 px-3 mb-1 rounded-lg text-sm font-medium transition-colors duration-200 hover:bg-primary-brown hover:text-white';
     $navActive = 'bg-primary-brown text-white font-semibold shadow-sm';
     $pendingQrSidebarCount = \App\Models\Transaction::where('order_type', 'qr')
-        ->where('order_status', 'baru')
+        ->whereNotIn('order_status', ['selesai', 'ditolak'])
         ->count();
     $activeNonQrSidebarCount = \App\Models\Transaction::where('order_type', 'kasir')
         ->whereIn('order_status', ['diproses', 'siap_disajikan'])

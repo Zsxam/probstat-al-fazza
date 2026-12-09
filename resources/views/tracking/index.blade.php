@@ -14,9 +14,22 @@
     .alfazza-step-wiggle {
         animation: alfazzaStepWiggle 1.5s ease-in-out infinite;
     }
+    @keyframes alfazzaBellSwing {
+        0%, 60%, 100% { transform: rotate(0deg); }
+        10% { transform: rotate(16deg); }
+        20% { transform: rotate(-14deg); }
+        30% { transform: rotate(12deg); }
+        40% { transform: rotate(-8deg); }
+        50% { transform: rotate(4deg); }
+    }
+    .alfazza-bell-swing {
+        display: inline-block;
+        transform-origin: top center;
+        animation: alfazzaBellSwing 1.8s ease-in-out infinite;
+    }
 </style>
 
-<div class="max-w-5xl my-8 md:my-10 mx-auto px-5">
+<div class="max-w-5xl my-3 sm:my-6 md:my-10 mx-auto px-3.5 sm:px-5">
     @if($notFound)
         <div class="mb-5">
             <a href="{{ route('tracking.index') }}" class="inline-flex items-center gap-2 text-sm font-bold text-primary-brown hover:text-dark-brown no-underline">
@@ -28,7 +41,7 @@
             <form action="{{ route('tracking.index') }}" method="GET" class="flex flex-col sm:flex-row gap-3">
                 <div class="relative flex-1">
                     <i class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-text-light"></i>
-                    <input type="text" name="invoice" value="{{ $query }}" placeholder="Masukkan No. Invoice (ALF-... / CST-...) atau Kode QR (MRK-01)..." required class="w-full pl-11 pr-4 py-3 border-2 border-border-medium rounded-xl text-sm md:text-base outline-none focus:border-primary-brown transition">
+                    <input type="text" name="invoice" value="{{ $query }}" placeholder="Masukkan No. Invoice..." required class="w-full pl-11 pr-4 py-3 border-2 border-border-medium rounded-xl text-sm md:text-base outline-none focus:border-primary-brown transition">
                 </div>
                 <button type="submit" class="bg-primary-brown text-white px-6 py-3 rounded-xl font-bold text-sm md:text-base border-none cursor-pointer hover:bg-dark-brown transition flex items-center justify-center gap-2 shadow-xs">
                     <i class="fa-solid fa-route"></i> Lacak Lagi
@@ -41,63 +54,106 @@
             <p class="m-0 text-sm">Nomor invoice atau kode pesanan <strong>"{{ $query }}"</strong> tidak ditemukan. Periksa kembali penulisan kode pesanan Anda.</p>
         </div>
     @elseif($transaction && $trackingPayload)
-        <div class="mb-5">
-            <a href="{{ route('tracking.index') }}" class="inline-flex items-center gap-2 text-sm font-bold text-primary-brown hover:text-dark-brown no-underline bg-white px-4 py-2 rounded-xl border border-border-cream shadow-xs transition">
-                <i class="fa-solid fa-arrow-left"></i> Kembali ke Lacak &amp; Draft Pesanan
+        <div class="mb-3 sm:mb-5 flex items-center justify-between gap-2.5">
+            <a href="{{ route('tracking.index') }}" class="h-10 inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-primary-brown hover:text-dark-brown no-underline bg-white px-3.5 sm:px-4 rounded-xl border border-border-cream shadow-xs transition min-w-0">
+                <i class="fa-solid fa-arrow-left shrink-0"></i>
+                <span class="truncate">Kembali ke Lacak &amp; Draft Pesanan</span>
             </a>
+            @if(!in_array($transaction->order_status, ['selesai', 'ditolak'], true) && !empty($vapidPublicKey))
+                <button type="button" id="btn-track-push" class="relative w-10 h-10 sm:w-auto sm:px-3.5 rounded-xl text-xs font-bold bg-white hover:bg-bg-cream text-[#4a3728] border border-border-medium cursor-pointer transition inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs">
+                    <i class="fa-solid fa-bell text-base alfazza-bell-swing"></i>
+                    <span class="hidden sm:inline">Aktifkan Notifikasi</span>
+                    <span class="absolute top-1.5 right-1.5 sm:hidden w-2 h-2 rounded-full bg-amber-500 ring-2 ring-white animate-ping"></span>
+                    <span class="absolute top-1.5 right-1.5 sm:hidden w-2 h-2 rounded-full bg-amber-500 ring-2 ring-white"></span>
+                </button>
+            @endif
         </div>
+        <div id="tracking-live-toast" class="fixed top-4 right-4 left-4 sm:left-auto sm:w-[370px] z-[9999] hidden">
+            <div class="bg-[#4a3728] text-white rounded-2xl shadow-2xl border border-amber-300/30 p-4 flex items-start gap-3">
+                <div class="w-10 h-10 rounded-xl bg-amber-400/20 text-amber-300 flex items-center justify-center shrink-0 text-lg">
+                    <i class="fa-solid fa-bell"></i>
+                </div>
+                <div class="flex-1 min-w-0">
+                    <div class="text-[10px] font-bold uppercase tracking-wider text-amber-300">Update Pesanan</div>
+                    <div id="tracking-live-toast-title" class="font-extrabold text-sm leading-snug mt-0.5"></div>
+                    <div id="tracking-live-toast-body" class="text-xs text-amber-100/90 mt-1 leading-relaxed"></div>
+                </div>
+                <button type="button" onclick="hideTrackingNotification()" aria-label="Tutup notifikasi" class="text-amber-200/80 hover:text-white bg-transparent border-none cursor-pointer p-1 text-base leading-none shrink-0">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+        </div>
+
         <!-- Live Tracking Dashboard -->
-        <div id="tracking-root" class="space-y-6">
+        <div id="tracking-root" class="space-y-4 sm:space-y-6">
             <!-- Top Summary Card -->
-            <div class="bg-white rounded-2xl p-6 md:p-8 shadow-[0_4px_20px_rgba(0,0,0,0.06)] border border-border-cream">
-                <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-border-light pb-5 mb-6">
-                    <div>
-                        <div class="flex flex-wrap items-center gap-2 mb-1.5">
-                            <span class="text-xs font-bold uppercase tracking-wider text-text-light">Pemesan</span>
-                            <span id="live-indicator" class="inline-flex items-center gap-1.5 bg-green-50 text-green-700 border border-green-200 px-2.5 py-0.5 rounded-full text-xs font-bold">
-                                <span class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span> LIVE AUTO-UPDATE
-                            </span>
-                            @if($transaction->is_sameday && $trackingPayload['is_delivery_order'])
-                                <span class="inline-flex items-center gap-1 bg-orange-100 text-orange-700 border border-orange-200 px-2.5 py-0.5 rounded-full text-xs font-bold">
-                                    <i class="fa-solid fa-bolt"></i> SAME-DAY DELIVERY
-                                </span>
-                            @endif
-                            @if($trackingPayload['is_expedition_order'])
-                                <span class="inline-flex items-center gap-1 bg-blue-100 text-blue-800 border border-blue-200 px-2.5 py-0.5 rounded-full text-xs font-bold">
-                                    <i class="fa-solid fa-box-open"></i> EKSPEDISI ({{ $trackingPayload['expedition_service'] ?? 'Luar Kota' }})
-                                </span>
-                            @elseif($trackingPayload['is_pickup_order'])
-                                <span class="inline-flex items-center gap-1 bg-green-100 text-green-800 border border-green-200 px-2.5 py-0.5 rounded-full text-xs font-bold">
-                                    <i class="fa-solid fa-store"></i> AMBIL DI TOKO
-                                </span>
-                            @endif
-                            @if($transaction->order_type === 'qr')
-                                <span class="inline-flex items-center gap-1 bg-teal-100 text-teal-800 border border-teal-200 px-2.5 py-0.5 rounded-full text-xs font-bold">
-                                    <i class="fa-solid fa-qrcode"></i> QR SELF-ORDER ({{ $transaction->table_number ?? 'Dine-In' }})
-                                </span>
-                            @endif
-                        </div>
-                        <h2 class="text-xl md:text-2xl font-extrabold text-dark-brown m-0">
-                            {{ $trackingPayload['customer_name'] }}
-                        </h2>
-                        <p class="text-xs text-text-medium mt-1 mb-0">
-                            No. Invoice: <span class="font-mono font-semibold text-dark-brown">{{ $transaction->invoice_number }}</span>
-                            @if($trackingPayload['short_code'])
-                                <span class="ml-1 text-[11px] bg-primary-brown text-white px-2 py-0.5 rounded align-middle">Kode: {{ $trackingPayload['short_code'] }}</span>
-                            @endif
-                            • Dibuat: {{ $trackingPayload['created_at'] }}
-                        </p>
+            <div class="bg-white rounded-3xl p-4 sm:p-6 md:p-8 shadow-[0_8px_30px_rgba(74,55,40,0.06)] border border-border-cream/80">
+                <div class="border-b border-border-light/80 pb-4 mb-4 sm:pb-5 sm:mb-6">
+                    <!-- Baris Atas: Label Pemesan & Status Pembayaran -->
+                    <div class="flex items-center justify-between gap-2 mb-1.5">
+                        <span class="text-[11px] font-bold uppercase tracking-[0.12em] text-text-light">Pemesan</span>
+                        <span id="payment-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide whitespace-nowrap shrink-0 {{ $transaction->payment_status === 'success' ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/80' : ($transaction->payment_status === 'pending' ? 'bg-amber-50 text-amber-700 ring-1 ring-amber-200/80' : 'bg-red-50 text-red-700 ring-1 ring-red-200/80') }}">
+                            <i class="fa-solid {{ $transaction->payment_status === 'success' ? 'fa-circle-check text-emerald-600' : ($transaction->payment_status === 'pending' ? 'fa-clock text-amber-600' : 'fa-circle-xmark text-red-600') }}"></i>
+                            <span>{{ $transaction->payment_status === 'success' ? 'Lunas' : ($transaction->payment_status === 'pending' ? 'Menunggu Bayar' : ucfirst($transaction->payment_status)) }}</span>
+                        </span>
                     </div>
 
-                    <div class="flex flex-col items-start md:items-end gap-1.5">
-                        <span id="payment-badge" class="px-3 py-1 rounded-full text-xs font-bold {{ $transaction->payment_status === 'success' ? 'bg-green-100 text-green-800' : ($transaction->payment_status === 'pending' ? 'bg-orange-100 text-orange-800' : 'bg-red-100 text-red-800') }}">
-                            Pembayaran: {{ strtoupper($transaction->payment_status === 'success' ? 'LUNAS' : $transaction->payment_status) }}
-                        </span>
-                        <span id="eta-badge" class="text-sm font-semibold text-primary-brown">
+                    <!-- Nama Pemesan -->
+                    <h2 class="text-2xl md:text-[28px] font-extrabold text-dark-brown tracking-tight m-0 mb-2 leading-tight">
+                        {{ $trackingPayload['customer_name'] }}
+                    </h2>
+
+                    <!-- Meta Ringkas: Invoice • Tanggal • Layanan (tanpa kotak bertumpuk) -->
+                    <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-text-muted">
+                        <span class="font-mono font-semibold text-dark-brown/90 whitespace-nowrap">{{ $transaction->invoice_number }}</span>
+                        @if($trackingPayload['short_code'])
+                            <span class="text-border-medium">•</span>
+                            <span class="text-[11px] bg-primary-brown text-white px-2 py-0.5 rounded-md font-semibold whitespace-nowrap">Kode: {{ $trackingPayload['short_code'] }}</span>
+                        @endif
+                        <span class="text-border-medium">•</span>
+                        <span class="whitespace-nowrap">{{ $trackingPayload['created_at'] }}</span>
+                        @if($transaction->is_sameday && $trackingPayload['is_delivery_order'])
+                            <span class="text-border-medium">•</span>
+                            <span class="inline-flex items-center gap-1 font-semibold text-primary-brown whitespace-nowrap">
+                                <i class="fa-solid fa-bolt text-[11px]"></i> Same-Day Delivery
+                            </span>
+                        @endif
+                        @if($trackingPayload['is_expedition_order'])
+                            <span class="text-border-medium">•</span>
+                            <span class="inline-flex items-center gap-1 font-semibold text-primary-brown whitespace-nowrap">
+                                <i class="fa-solid fa-box-open text-[11px]"></i> Ekspedisi ({{ $trackingPayload['expedition_service'] ?? 'Luar Kota' }})
+                            </span>
+                        @elseif($trackingPayload['is_pickup_order'])
+                            <span class="text-border-medium">•</span>
+                            <span class="inline-flex items-center gap-1 font-semibold text-primary-brown whitespace-nowrap">
+                                <i class="fa-solid fa-store text-[11px]"></i> Ambil di Toko
+                            </span>
+                        @endif
+                        @if($transaction->order_type === 'qr')
+                            <span class="text-border-medium">•</span>
+                            <span class="inline-flex items-center gap-1 font-semibold text-primary-brown whitespace-nowrap">
+                                <i class="fa-solid fa-qrcode text-[11px]"></i> QR ({{ $transaction->table_number ?? 'Dine-In' }})
+                            </span>
+                        @endif
+                    </div>
+
+                    <!-- Highlight Strip Estimasi & Sinkronisasi -->
+                    <div class="mt-3 sm:mt-4 bg-gradient-to-r from-[#fbf6ef] to-[#f8f1e7] rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3 flex items-center gap-3">
+                        <div class="w-9 h-9 rounded-xl bg-white text-primary-brown shadow-xs border border-border-cream/80 flex items-center justify-center shrink-0 text-sm">
                             <i class="fa-regular fa-clock"></i>
-                            <span id="eta-text">{{ $transaction->estimated_arrival ?? ($transaction->delivery_date ? 'Jadwal: ' . \Carbon\Carbon::parse($transaction->delivery_date)->translatedFormat('d M Y') : 'Sedang diproses') }}</span>
-                        </span>
-                        <span class="text-[11px] text-text-lighter">Terakhir sinkron: <span id="last-sync-time">{{ now()->format('H:i:s') }}</span></span>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <div id="eta-badge" class="text-xs sm:text-sm font-bold text-dark-brown leading-snug">
+                                <span id="eta-text">{{ $transaction->estimated_arrival ?? ($transaction->delivery_date ? 'Jadwal: ' . \Carbon\Carbon::parse($transaction->delivery_date)->translatedFormat('d M Y') : 'Sedang diproses') }}</span>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-text-light mt-0.5">
+                                <span id="live-indicator" class="inline-flex items-center gap-1 font-semibold text-emerald-700 whitespace-nowrap">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> Live
+                                </span>
+                                <span class="text-border-medium">•</span>
+                                <span>Diperbarui <span id="last-sync-time" class="font-mono font-semibold text-text-muted">{{ now()->format('H:i:s') }}</span></span>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -266,7 +322,7 @@
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <!-- Riwayat Status (Timeline) -->
                 <div class="bg-white rounded-2xl p-6 shadow-[0_4px_20px_rgba(0,0,0,0.06)] border border-border-cream">
-                    <h3 class="text-lg font-extrabold text-dark-brown mt-0 mb-5 flex items-center gap-2">
+                    <h3 class="text-lg font-extrabold text-dark-brown m-0 mb-5 flex items-center gap-2">
                         <i class="fa-solid fa-clock-rotate-left text-primary-brown"></i> Riwayat Perjalanan Pesanan
                     </h3>
                     <div id="timeline-logs" class="relative pl-6 border-l-2 border-border-cream space-y-5">
@@ -331,8 +387,174 @@
                     </div>
                 </div>
             </div>
+
+            @if(session('success'))
+                <div class="bg-green-50 border-l-4 border-l-success text-green-800 py-3.5 px-5 rounded-xl font-semibold flex items-center gap-2.5 shadow-xs">
+                    <i class="fa-solid fa-circle-check text-lg"></i>
+                    <span>{{ session('success') }}</span>
+                </div>
+            @endif
+            @if(session('error'))
+                <div class="bg-bg-danger-light border-l-4 border-l-danger text-text-danger-dark py-3.5 px-5 rounded-xl font-semibold flex items-center gap-2.5 shadow-xs">
+                    <i class="fa-solid fa-triangle-exclamation text-lg"></i>
+                    <span>{{ session('error') }}</span>
+                </div>
+            @endif
+
+            @if($transaction->order_status === 'selesai')
+                @php
+                    $uniqueDetails = $transaction->details->unique('product_id');
+                    $hasUnreviewedProduct = $uniqueDetails->contains(fn ($d) => !$existingReviews->has($d->product_id));
+                    $canReviewCourier = $trackingPayload['is_delivery_order'] && $transaction->courier_rating === null;
+                    $canSubmitAnyReview = $hasUnreviewedProduct || $canReviewCourier;
+                @endphp
+                <!-- Kartu Rating & Ulasan Produk & Kurir (Muncul saat pesanan Selesai) -->
+                <div id="review-section" class="bg-white rounded-2xl p-5 sm:p-6 md:p-8 shadow-[0_4px_20px_rgba(0,0,0,0.06)] border border-border-cream">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border-light pb-4 mb-5">
+                        <div>
+                            <h3 class="text-lg sm:text-xl font-extrabold text-dark-brown m-0 flex items-center gap-2">
+                                <i class="fa-solid fa-star text-yellow-400"></i> Rating &amp; Ulasan Pesanan
+                                <span class="text-xs font-semibold text-text-light">(Opsional)</span>
+                            </h3>
+                            <p class="text-xs sm:text-sm text-text-muted m-0 mt-1">
+                                Bagikan pengalaman Anda untuk produk{{ $trackingPayload['is_delivery_order'] ? ' dan layanan kurir pengantar' : '' }} Al-Fazza Bakery, atau langsung klik Selesai.
+                            </p>
+                        </div>
+                        @if(!$canSubmitAnyReview)
+                            <span class="py-1 px-3 rounded-full text-xs font-bold bg-green-100 text-green-800 inline-flex items-center gap-1.5">
+                                <i class="fa-solid fa-circle-check"></i> Ulasan Lengkap
+                            </span>
+                        @endif
+                    </div>
+
+                    <form action="{{ route('tracking.review.store', ['invoice' => $transaction->invoice_number]) }}" method="POST" class="space-y-5" onsubmit="try { const k='alfazza_online_order_drafts'; const arr=JSON.parse(localStorage.getItem(k)||'[]'); const next=Array.isArray(arr)?arr.filter(d=>d&&d.invoice!==@js($transaction->invoice_number)):[]; if(next.length){localStorage.setItem(k,JSON.stringify(next));}else{localStorage.removeItem(k);} } catch(_) {}">
+                        @csrf
+
+                        @if($uniqueDetails->count() > 0)
+                            <div class="space-y-4">
+                                <div class="text-xs font-bold uppercase tracking-wider text-text-light">Ulasan Produk</div>
+                                @foreach($uniqueDetails as $detail)
+                                    @php
+                                        $savedRev = $existingReviews->get($detail->product_id);
+                                        $prodName = $detail->product->nama ?? 'Produk';
+                                    @endphp
+                                    <div class="p-4 rounded-xl bg-bg-light border border-border-light">
+                                        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                                            <div class="font-bold text-sm sm:text-base text-dark-brown">{{ $prodName }}</div>
+                                            @if($savedRev)
+                                                <div class="flex items-center gap-1 text-yellow-400 text-sm">
+                                                    @for($s = 1; $s <= 5; $s++)
+                                                        <i class="fa-{{ $s <= $savedRev->rating ? 'solid' : 'regular' }} fa-star"></i>
+                                                    @endfor
+                                                    <span class="text-xs font-bold text-success ml-1">Tersimpan</span>
+                                                </div>
+                                            @endif
+                                        </div>
+
+                                        @if($savedRev)
+                                            @if($savedRev->comment)
+                                                <p class="text-xs sm:text-sm text-text-medium m-0 italic">"{{ $savedRev->comment }}"</p>
+                                            @endif
+                                        @else
+                                            <div class="mb-2.5">
+                                                <input type="hidden" name="product_ratings[{{ $detail->product_id }}]" id="rating-prod-{{ $detail->product_id }}" value="">
+                                                <div class="flex items-center gap-1.5" data-star-group="rating-prod-{{ $detail->product_id }}">
+                                                    @for($s = 1; $s <= 5; $s++)
+                                                        <button type="button" onclick="setStarRating('rating-prod-{{ $detail->product_id }}', {{ $s }})" aria-label="Beri {{ $s }} bintang untuk {{ $prodName }}" class="star-btn text-2xl text-gray-300 hover:text-yellow-400 bg-transparent border-none p-0.5 cursor-pointer transition" data-value="{{ $s }}">
+                                                            <i class="fa-solid fa-star"></i>
+                                                        </button>
+                                                    @endfor
+                                                    <span class="star-label text-xs font-semibold text-text-light ml-2">Pilih bintang</span>
+                                                </div>
+                                            </div>
+                                            <textarea name="product_comments[{{ $detail->product_id }}]" rows="2" maxlength="1000" placeholder="Tulis ulasan rasa, tekstur, atau kemasan {{ $prodName }} (opsional)..." class="w-full p-2.5 text-xs sm:text-sm border border-border-medium rounded-lg bg-white outline-none focus:border-primary-brown"></textarea>
+                                        @endif
+                                    </div>
+                                @endforeach
+                            </div>
+                        @endif
+
+                        @if($trackingPayload['is_delivery_order'])
+                            <div class="space-y-3 pt-2 border-t border-border-light">
+                                <div class="text-xs font-bold uppercase tracking-wider text-text-light">Ulasan Kurir Pengantar</div>
+                                <div class="p-4 rounded-xl bg-bg-cream/60 border border-border-cream">
+                                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                                        <div class="flex items-center gap-2.5">
+                                            <span class="w-9 h-9 rounded-full bg-primary-brown text-white inline-flex items-center justify-center text-sm">
+                                                <i class="fa-solid fa-motorcycle"></i>
+                                            </span>
+                                            <div>
+                                                <div class="font-bold text-sm sm:text-base text-dark-brown">{{ $trackingPayload['courier']['name'] }}</div>
+                                                <div class="text-[11px] text-text-muted">Kurir Al-Fazza Bakery</div>
+                                            </div>
+                                        </div>
+                                        @if($transaction->courier_rating !== null)
+                                            <div class="flex items-center gap-1 text-yellow-400 text-sm">
+                                                @for($s = 1; $s <= 5; $s++)
+                                                    <i class="fa-{{ $s <= $transaction->courier_rating ? 'solid' : 'regular' }} fa-star"></i>
+                                                @endfor
+                                                <span class="text-xs font-bold text-success ml-1">Tersimpan</span>
+                                            </div>
+                                        @endif
+                                    </div>
+
+                                    @if($transaction->courier_rating !== null)
+                                        @if($transaction->courier_review)
+                                            <p class="text-xs sm:text-sm text-text-medium m-0 italic">"{{ $transaction->courier_review }}"</p>
+                                        @endif
+                                    @else
+                                        <div class="mb-2.5">
+                                            <input type="hidden" name="courier_rating" id="rating-courier" value="">
+                                            <div class="flex items-center gap-1.5" data-star-group="rating-courier">
+                                                @for($s = 1; $s <= 5; $s++)
+                                                    <button type="button" onclick="setStarRating('rating-courier', {{ $s }})" aria-label="Beri {{ $s }} bintang untuk kurir" class="star-btn text-2xl text-gray-300 hover:text-yellow-400 bg-transparent border-none p-0.5 cursor-pointer transition" data-value="{{ $s }}">
+                                                        <i class="fa-solid fa-star"></i>
+                                                    </button>
+                                                @endfor
+                                                <span class="star-label text-xs font-semibold text-text-light ml-2">Pilih bintang</span>
+                                            </div>
+                                        </div>
+                                        <textarea name="courier_review" rows="2" maxlength="1000" placeholder="Bagaimana kecepatan & keramahan kurir pengantar? (opsional)..." class="w-full p-2.5 text-xs sm:text-sm border border-border-medium rounded-lg bg-white outline-none focus:border-primary-brown"></textarea>
+                                    @endif
+                                </div>
+                            </div>
+                        @endif
+
+                        <div class="flex justify-end pt-2">
+                            <button type="submit" class="w-full sm:w-auto bg-success hover:bg-green-700 text-white border-none py-3 px-7 rounded-xl font-bold text-sm cursor-pointer transition inline-flex items-center justify-center gap-2 shadow-sm">
+                                <i class="fa-solid fa-circle-check"></i> Selesai
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            @endif
         </div>
     @else
+        <!-- Pencarian Ringkas & Modern via Nomor Invoice -->
+        <div class="mb-6">
+            <div class="bg-white rounded-2xl p-2 sm:p-2.5 border border-border-cream shadow-[0_2px_14px_rgba(74,55,40,0.06)]">
+                <form id="draft-search-form" action="{{ route('tracking.index') }}" method="GET" class="flex items-center gap-2">
+                    <div class="relative flex-1 min-w-0">
+                        <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-text-light text-sm pointer-events-none"></i>
+                        <input
+                            id="draft-search-input"
+                            type="text"
+                            name="invoice"
+                            value="{{ $query ?? '' }}"
+                            placeholder="Masukkan No. Invoice..."
+                            required
+                            class="w-full pl-10 pr-3 py-2.5 bg-transparent border-none text-xs sm:text-sm text-dark-brown placeholder:text-text-light outline-none font-medium"
+                        >
+                    </div>
+                    <button id="draft-search-btn" type="submit" class="bg-[#4a3728] hover:bg-[#3a2a1e] text-white px-4 sm:px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm border-none cursor-pointer transition inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs">
+                        <i class="fa-solid fa-route"></i>
+                        <span>Lacak</span>
+                    </button>
+                </form>
+            </div>
+            <p id="draft-search-error" class="hidden text-xs text-danger font-semibold mt-2 mb-0 px-1"></p>
+        </div>
+
         <!-- Daftar Draft Pesanan Aktif di Perangkat Ini (localStorage) -->
         <div class="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
@@ -417,6 +639,71 @@
             return drafts;
         }
 
+        function saveDraftItem(data) {
+            if (!data || !data.invoice_number) return;
+            const drafts = loadDrafts().filter(d => d.invoice !== data.invoice_number);
+            drafts.unshift({
+                invoice: data.invoice_number,
+                customer_name: data.customer_name || 'Pelanggan',
+                total_amount: data.total_amount || 0,
+                track_url: '/lacak?invoice=' + encodeURIComponent(data.invoice_number),
+                check_url: '/api/tracking/' + encodeURIComponent(data.invoice_number),
+                saved_at: Date.now(),
+            });
+            try {
+                localStorage.setItem(DRAFTS_KEY, JSON.stringify(drafts.slice(0, 10)));
+            } catch (_) {}
+        }
+
+        const searchForm = document.getElementById('draft-search-form');
+        const searchInput = document.getElementById('draft-search-input');
+        const searchBtn = document.getElementById('draft-search-btn');
+        const searchErr = document.getElementById('draft-search-error');
+
+        if (searchForm && searchInput) {
+            searchForm.addEventListener('submit', async function (e) {
+                e.preventDefault();
+                const code = (searchInput.value || '').trim();
+                if (!code) return;
+
+                if (searchErr) {
+                    searchErr.classList.add('hidden');
+                    searchErr.textContent = '';
+                }
+                if (searchBtn) {
+                    searchBtn.disabled = true;
+                    searchBtn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> <span>Mencari...</span>';
+                }
+
+                try {
+                    const res = await fetch('/api/tracking/' + encodeURIComponent(code), {
+                        headers: { 'Accept': 'application/json' },
+                    });
+                    if (!res.ok) {
+                        if (searchErr) {
+                            searchErr.textContent = `Pesanan dengan kode "${code}" tidak ditemukan. Periksa kembali nomor invoice Anda.`;
+                            searchErr.classList.remove('hidden');
+                        }
+                        return;
+                    }
+                    const data = await res.json();
+                    saveDraftItem(data);
+                    searchInput.value = '';
+                    await renderDraftOrders();
+                } catch (_) {
+                    if (searchErr) {
+                        searchErr.textContent = 'Gagal mencari pesanan. Silakan coba lagi.';
+                        searchErr.classList.remove('hidden');
+                    }
+                } finally {
+                    if (searchBtn) {
+                        searchBtn.disabled = false;
+                        searchBtn.innerHTML = '<i class="fa-solid fa-route"></i> <span>Lacak</span>';
+                    }
+                }
+            });
+        }
+
         async function renderDraftOrders() {
             const loadingEl = document.getElementById('draft-orders-loading');
             const listEl = document.getElementById('draft-orders-list');
@@ -432,9 +719,9 @@
             }
 
             const results = await Promise.all(drafts.map(async (item) => {
-                if (!item.check_url) return { item, live: null };
+                const checkUrl = item.check_url || ('/api/tracking/' + encodeURIComponent(item.invoice));
                 try {
-                    const res = await fetch(item.check_url, { headers: { 'Accept': 'application/json' } });
+                    const res = await fetch(checkUrl, { headers: { 'Accept': 'application/json' } });
                     if (res.status === 404) return null;
                     if (!res.ok) return { item, live: null };
                     const data = await res.json();
@@ -473,7 +760,7 @@
                 const statusMeta = getStatusMeta(live?.order_status || 'baru', live?.payment_status || 'pending', !!live?.is_pickup_order);
                 const payBadge = live?.payment_status === 'success'
                     ? '<span class="py-0.5 px-2.5 rounded-full text-xs font-bold bg-green-100 text-green-800 inline-flex items-center gap-1"><i class="fa-solid fa-circle-check text-[10px]"></i> Lunas</span>'
-                    : '<span class="py-0.5 px-2.5 rounded-full text-xs font-bold bg-orange-100 text-orange-800 inline-flex items-center gap-1"><i class="fa-solid fa-clock text-[10px]"></i> Belum Lunas</span>';
+                    : '';
 
                 const itemsText = Array.isArray(live?.items) && live.items.length > 0
                     ? live.items.map(i => `${esc(i.qty)}x ${esc(i.nama)}`).join(', ')
@@ -501,7 +788,7 @@
                             </div>
                         </div>
                         <div class="flex sm:flex-col gap-2 shrink-0">
-                            <a href="${esc(item.track_url)}" class="flex-1 sm:flex-none text-center bg-btn-navy hover:bg-btn-navy-hover text-white py-2.5 px-5 rounded-xl font-bold text-xs sm:text-sm no-underline inline-flex items-center justify-center gap-2 transition shadow-xs whitespace-nowrap">
+                            <a href="${esc(item.track_url || ('/lacak?invoice=' + encodeURIComponent(item.invoice)))}" class="flex-1 sm:flex-none text-center bg-btn-navy hover:bg-btn-navy-hover text-white py-2.5 px-5 rounded-xl font-bold text-xs sm:text-sm no-underline inline-flex items-center justify-center gap-2 transition shadow-xs whitespace-nowrap">
                                 <i class="fa-solid fa-location-crosshairs"></i> Pantau Pesanan
                             </a>
                             ${item.invoice_url ? `
@@ -736,11 +1023,14 @@
 
         const payBadge = document.getElementById('payment-badge');
         if (payBadge) {
-            const label = data.payment_status === 'success' ? 'LUNAS' : data.payment_status.toUpperCase();
-            payBadge.textContent = 'Pembayaran: ' + label;
-            payBadge.className = 'px-3 py-1 rounded-full text-xs font-bold ' + (
-                data.payment_status === 'success' ? 'bg-green-100 text-green-800' :
-                data.payment_status === 'pending' ? 'bg-orange-100 text-orange-800' : 'bg-red-100 text-red-800'
+            const isSuccess = data.payment_status === 'success';
+            const isPending = data.payment_status === 'pending';
+            const label = isSuccess ? 'Lunas' : (isPending ? 'Menunggu Bayar' : data.payment_status.charAt(0).toUpperCase() + data.payment_status.slice(1));
+            const icon = isSuccess ? 'fa-circle-check text-green-600' : (isPending ? 'fa-clock text-amber-600' : 'fa-circle-xmark text-red-600');
+            payBadge.innerHTML = `<i class="fa-solid ${icon}"></i><span>${label}</span>`;
+            payBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold tracking-wide whitespace-nowrap shrink-0 ' + (
+                isSuccess ? 'bg-green-50/90 text-green-800 border border-green-200/80' :
+                isPending ? 'bg-amber-50/90 text-amber-800 border border-amber-200/80' : 'bg-red-50/90 text-red-800 border border-red-200/80'
             );
         }
 
@@ -832,22 +1122,460 @@
         });
     }
 
+    let trackingAudioCtx = null;
+    let trackingBellAudio = null;
+    let trackingBellWavUrl = null;
+    let lastTrackingSoundAt = 0;
+    let trackingToastTimer = null;
+
+    function buildKasirBellWavUrl() {
+        if (trackingBellWavUrl) return trackingBellWavUrl;
+        try {
+            const sampleRate = 22050;
+            const durationSec = 1.45;
+            const numSamples = Math.floor(sampleRate * durationSec);
+            const buffer = new ArrayBuffer(44 + numSamples * 2);
+            const view = new DataView(buffer);
+            const writeStr = (off, str) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
+
+            writeStr(0, 'RIFF');
+            view.setUint32(4, 36 + numSamples * 2, true);
+            writeStr(8, 'WAVE');
+            writeStr(12, 'fmt ');
+            view.setUint32(16, 16, true);
+            view.setUint16(20, 1, true);
+            view.setUint16(22, 1, true);
+            view.setUint32(24, sampleRate, true);
+            view.setUint32(28, sampleRate * 2, true);
+            view.setUint16(32, 2, true);
+            view.setUint16(34, 16, true);
+            writeStr(36, 'data');
+            view.setUint32(40, numSamples * 2, true);
+
+            const notes = [];
+            [0, 0.65].forEach((offset) => {
+                [587.33, 880.0, 1174.66].forEach((freq, i) => {
+                    notes.push({ freq, start: offset + i * 0.11, dur: 0.42 });
+                });
+            });
+
+            for (let i = 0; i < numSamples; i++) {
+                const t = i / sampleRate;
+                let sample = 0;
+                for (let n = 0; n < notes.length; n++) {
+                    const note = notes[n];
+                    const dt = t - note.start;
+                    if (dt >= 0 && dt <= note.dur) {
+                        const env = dt < 0.015 ? (dt / 0.015) : Math.pow(0.001, (dt - 0.015) / (note.dur - 0.015));
+                        const phase = (dt * note.freq) % 1;
+                        const tri = 4 * Math.abs(phase - 0.5) - 1;
+                        sample += tri * env * 0.48;
+                    }
+                }
+                const clamped = Math.max(-1, Math.min(1, sample));
+                view.setInt16(44 + i * 2, Math.floor(clamped * 32767), true);
+            }
+
+            trackingBellWavUrl = URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
+            return trackingBellWavUrl;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function unlockTrackingAudio() {
+        try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+                if (!trackingAudioCtx) trackingAudioCtx = new AudioCtx();
+                if (trackingAudioCtx.state === 'suspended') trackingAudioCtx.resume().catch(() => {});
+            }
+            if (!trackingBellAudio) {
+                const url = buildKasirBellWavUrl();
+                if (url) {
+                    trackingBellAudio = new Audio(url);
+                    trackingBellAudio.preload = 'auto';
+                    trackingBellAudio.volume = 1.0;
+                    trackingBellAudio.muted = true;
+                    trackingBellAudio.play().then(() => {
+                        trackingBellAudio.pause();
+                        trackingBellAudio.currentTime = 0;
+                        trackingBellAudio.muted = false;
+                    }).catch(() => {
+                        trackingBellAudio.muted = false;
+                    });
+                }
+            }
+        } catch (_) {}
+    }
+
+    ['pointerdown', 'touchstart', 'click', 'keydown'].forEach((evt) => {
+        window.addEventListener(evt, unlockTrackingAudio, { passive: true });
+    });
+
+    function scheduleKasirBellNodes(ctx) {
+        const now = ctx.currentTime;
+        const comp = ctx.createDynamicsCompressor();
+        comp.connect(ctx.destination);
+
+        [0, 0.65].forEach((offset) => {
+            [587.33, 880.0, 1174.66].forEach((freq, i) => {
+                const t = now + offset + i * 0.11;
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(freq, t);
+                gain.gain.setValueAtTime(0.001, t);
+                gain.gain.linearRampToValueAtTime(0.9, t + 0.015);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+                osc.connect(gain);
+                gain.connect(comp);
+                osc.start(t);
+                osc.stop(t + 0.44);
+            });
+        });
+    }
+
+    function playFallbackBellAudio() {
+        try {
+            if (!trackingBellAudio) {
+                const url = buildKasirBellWavUrl();
+                if (url) {
+                    trackingBellAudio = new Audio(url);
+                    trackingBellAudio.volume = 1.0;
+                }
+            }
+            if (trackingBellAudio) {
+                trackingBellAudio.muted = false;
+                trackingBellAudio.currentTime = 0;
+                trackingBellAudio.play().catch(() => {});
+            }
+        } catch (_) {}
+    }
+
+    function playTrackingOrderBell() {
+        const nowMs = Date.now();
+        if (nowMs - lastTrackingSoundAt < 900) return;
+        lastTrackingSoundAt = nowMs;
+
+        if (trackingAudioCtx && trackingAudioCtx.state === 'running') {
+            scheduleKasirBellNodes(trackingAudioCtx);
+            return;
+        }
+        // Langsung putar fallback WAV tanpa menunggu Promise resume agar tidak ada delay
+        playFallbackBellAudio();
+        try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+                if (!trackingAudioCtx) trackingAudioCtx = new AudioCtx();
+                if (trackingAudioCtx.state === 'suspended') trackingAudioCtx.resume().catch(() => {});
+            }
+        } catch (_) {}
+    }
+
+    const TRACK_TOAST_STORAGE_KEY = 'alfazza_track_toast_' + (INITIAL_DATA?.invoice_number || '');
+
+    function renderTrackingToast(title, body) {
+        const toast = document.getElementById('tracking-live-toast');
+        const titleEl = document.getElementById('tracking-live-toast-title');
+        const bodyEl = document.getElementById('tracking-live-toast-body');
+        if (toast && titleEl && bodyEl) {
+            titleEl.textContent = title || 'Pembaruan Pesanan';
+            bodyEl.textContent = body || '';
+            toast.classList.remove('hidden');
+        }
+    }
+
+    function showTrackingNotification(title, body) {
+        renderTrackingToast(title, body);
+        try {
+            if (TRACK_TOAST_STORAGE_KEY) {
+                localStorage.setItem(TRACK_TOAST_STORAGE_KEY, JSON.stringify({
+                    title: title || 'Pembaruan Pesanan',
+                    body: body || '',
+                }));
+            }
+        } catch (_) {}
+        playTrackingOrderBell();
+        try { navigator.vibrate?.([200, 100, 200]); } catch (_) {}
+
+        if (document.hidden && 'Notification' in window && Notification.permission === 'granted' && 'serviceWorker' in navigator) {
+            navigator.serviceWorker.getRegistration('/sw-order-push.js').then((reg) => {
+                if (reg) {
+                    reg.showNotification(title || 'AL-FAZZA BAKERY', {
+                        body: body || 'Ada pembaruan pesanan Anda.',
+                        icon: '/assets/img/logo.png',
+                        badge: '/assets/img/logo.png',
+                        tag: 'alfazza-track-live-' + Date.now(),
+                        renotify: true,
+                        silent: false,
+                        vibrate: [200, 100, 200],
+                        data: { url: window.location.href },
+                    }).catch(() => {});
+                }
+            }).catch(() => {});
+        }
+    }
+
+    function hideTrackingNotification() {
+        const toast = document.getElementById('tracking-live-toast');
+        if (toast) toast.classList.add('hidden');
+        clearTimeout(trackingToastTimer);
+        try {
+            if (TRACK_TOAST_STORAGE_KEY) localStorage.removeItem(TRACK_TOAST_STORAGE_KEY);
+        } catch (_) {}
+    }
+
+    const STATUS_LABELS_NOTIF = {
+        baru: 'Pesanan Diterima',
+        dikonfirmasi: 'Pesanan Dikonfirmasi',
+        diproses: 'Pesanan Sedang Diproses',
+        siap_disajikan: 'Pesanan Siap Disajikan',
+        dikirim: 'Pesanan Sedang Diantar',
+        selesai: 'Pesanan Tiba & Selesai',
+        ditolak: 'Pesanan Dibatalkan',
+    };
+
     document.addEventListener('DOMContentLoaded', () => {
+        // Sinkronkan pesanan ke Draft Pesanan perangkat ini (hapus jika sudah selesai/ditolak)
+        try {
+            const DRAFTS_KEY = 'alfazza_online_order_drafts';
+            const raw = localStorage.getItem(DRAFTS_KEY);
+            let drafts = raw ? JSON.parse(raw) : [];
+            if (!Array.isArray(drafts)) drafts = [];
+            if (INITIAL_DATA && INITIAL_DATA.invoice_number) {
+                drafts = drafts.filter(d => d && d.invoice && d.invoice !== INITIAL_DATA.invoice_number);
+                if (INITIAL_DATA.order_status !== 'selesai' && INITIAL_DATA.order_status !== 'ditolak') {
+                    drafts.unshift({
+                        invoice: INITIAL_DATA.invoice_number,
+                        customer_name: INITIAL_DATA.customer_name || 'Pelanggan',
+                        total_amount: INITIAL_DATA.total_amount || 0,
+                        track_url: '/lacak?invoice=' + encodeURIComponent(INITIAL_DATA.invoice_number),
+                        check_url: '/api/tracking/' + encodeURIComponent(INITIAL_DATA.invoice_number),
+                        saved_at: Date.now(),
+                    });
+                }
+                if (drafts.length > 0) {
+                    localStorage.setItem(DRAFTS_KEY, JSON.stringify(drafts.slice(0, 10)));
+                } else {
+                    localStorage.removeItem(DRAFTS_KEY);
+                }
+            }
+        } catch (_) {}
+
+        // Pulihkan notifikasi yang belum ditutup pelanggan setelah refresh
+        try {
+            const savedToastRaw = TRACK_TOAST_STORAGE_KEY ? localStorage.getItem(TRACK_TOAST_STORAGE_KEY) : null;
+            if (savedToastRaw) {
+                const savedToast = JSON.parse(savedToastRaw);
+                if (savedToast && (savedToast.title || savedToast.body)) {
+                    renderTrackingToast(savedToast.title, savedToast.body);
+                }
+            }
+        } catch (_) {}
+
         initMap(INITIAL_DATA);
         applyTrackingUpdate(INITIAL_DATA);
 
-        setInterval(async () => {
+        const getLogKey = (log) => log ? `${log.date || ''}|${log.time || ''}|${log.title || ''}|${log.description || ''}` : '';
+        let lastOrderStatus = INITIAL_DATA.order_status;
+        let lastPaymentStatus = INITIAL_DATA.payment_status;
+        let lastLogsCount = Array.isArray(INITIAL_DATA.logs) ? INITIAL_DATA.logs.length : 0;
+        let lastLogKey = lastLogsCount > 0 ? getLogKey(INITIAL_DATA.logs[lastLogsCount - 1]) : '';
+        let isPollingTracking = false;
+
+        async function pollTrackingOnce() {
+            if (isPollingTracking) return;
+            isPollingTracking = true;
             try {
                 const res = await fetch(TRACK_API_URL, { headers: { 'Accept': 'application/json' } });
                 if (res.ok) {
                     const freshData = await res.json();
+                    const freshLogs = Array.isArray(freshData.logs) ? freshData.logs : [];
+                    const latestLog = freshLogs.length > 0 ? freshLogs[freshLogs.length - 1] : null;
+                    const freshLogKey = getLogKey(latestLog);
+                    const statusChanged = freshData.order_status !== lastOrderStatus;
+                    const becamePaid = lastPaymentStatus !== 'success' && freshData.payment_status === 'success';
+                    const hasNewLog = freshLogs.length > lastLogsCount || (freshLogKey !== '' && freshLogKey !== lastLogKey);
+
                     applyTrackingUpdate(freshData);
+
+                    if (becamePaid) {
+                        showTrackingNotification('Pembayaran Berhasil (Lunas)', 'Terima kasih! Pembayaran pesanan Anda telah berhasil dikonfirmasi.');
+                    } else if (statusChanged || hasNewLog) {
+                        const notifTitle = latestLog?.title || STATUS_LABELS_NOTIF[freshData.order_status] || 'Status Pesanan Diperbarui';
+                        const notifBody = latestLog?.description || `Status pesanan kini: ${STATUS_LABELS_NOTIF[freshData.order_status] || freshData.order_status}`;
+                        showTrackingNotification(notifTitle, notifBody);
+                    }
+
+                    const becameFinished = lastOrderStatus !== 'selesai' && freshData.order_status === 'selesai';
+                    lastOrderStatus = freshData.order_status;
+                    lastPaymentStatus = freshData.payment_status;
+                    lastLogsCount = freshLogs.length;
+                    lastLogKey = freshLogKey;
+
+                    if (becameFinished) {
+                        setTimeout(() => window.location.reload(), 2200);
+                    }
                 }
             } catch (err) {
                 console.warn('Tracking poll failed:', err);
+            } finally {
+                isPollingTracking = false;
             }
-        }, 5000);
+        }
+
+        unlockTrackingAudio();
+        setInterval(pollTrackingOnce, 2000);
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) {
+                unlockTrackingAudio();
+                pollTrackingOnce();
+            }
+        });
+        window.addEventListener('focus', () => {
+            unlockTrackingAudio();
+            pollTrackingOnce();
+        });
     });
+
+    function setStarRating(inputId, rating) {
+        const input = document.getElementById(inputId);
+        if (input) input.value = rating;
+        const labels = ['', 'Sangat Kurang', 'Kurang', 'Cukup', 'Bagus', 'Sangat Memuaskan!'];
+        const group = document.querySelector(`[data-star-group="${inputId}"]`);
+        if (!group) return;
+        group.querySelectorAll('.star-btn').forEach((btn) => {
+            const val = parseInt(btn.dataset.value, 10);
+            btn.classList.toggle('text-yellow-400', val <= rating);
+            btn.classList.toggle('text-gray-300', val > rating);
+        });
+        const lbl = group.querySelector('.star-label');
+        if (lbl) {
+            lbl.textContent = labels[rating] || '';
+            lbl.className = 'star-label text-xs font-bold text-primary-brown ml-2';
+        }
+    }
 </script>
+@if(!in_array($transaction->order_status, ['selesai', 'ditolak'], true) && !empty($vapidPublicKey))
+<script>
+    (function () {
+        const vapidKey = @json($vapidPublicKey);
+        const subscribeUrl = @json(route('tracking.push.subscribe', ['invoice' => $transaction->invoice_number]));
+        const pushStorageKey = 'alfazza_track_push_' + @json($transaction->invoice_number);
+        const csrfToken = @json(csrf_token());
+
+        function urlBase64ToUint8Array(base64String) {
+            const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+            const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+            const raw = window.atob(base64);
+            const out = new Uint8Array(raw.length);
+            for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+            return out;
+        }
+
+        const btn = document.getElementById('btn-track-push');
+        if (!btn) return;
+
+        const supported = Boolean(vapidKey && window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window);
+        if (!supported || Notification.permission === 'denied') {
+            btn.classList.add('hidden');
+            return;
+        }
+
+        let isPushActive = localStorage.getItem(pushStorageKey) === '1' && Notification.permission === 'granted';
+
+        function renderActivePushBtn() {
+            btn.className = 'w-10 h-10 sm:w-auto sm:px-3.5 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs transition hover:bg-emerald-100';
+            btn.innerHTML = '<i class="fa-solid fa-bell-concierge text-sm"></i> <span class="hidden sm:inline">Notifikasi Aktif</span>';
+            btn.disabled = false;
+        }
+
+        if (isPushActive) {
+            renderActivePushBtn();
+        }
+
+        btn.addEventListener('click', async function () {
+            if (isPushActive) {
+                if (typeof Swal !== 'undefined') {
+                    Swal.fire({
+                        title: 'Notifikasi Sudah Aktif',
+                        text: 'Anda akan menerima pemberitahuan otomatis setiap ada perubahan proses pesanan atau catatan dari kurir.',
+                        icon: 'success',
+                        confirmButtonText: 'Oke',
+                        confirmButtonColor: '#4a3728',
+                    });
+                } else {
+                    alert('Notifikasi pesanan sudah aktif.');
+                }
+                return;
+            }
+
+            let confirmed = false;
+            if (typeof Swal !== 'undefined') {
+                const result = await Swal.fire({
+                    title: 'Aktifkan Notifikasi Pesanan?',
+                    text: 'Anda akan menerima pemberitahuan otomatis setiap ada perubahan proses pesanan atau catatan dari kurir, bahkan saat layar HP mati.',
+                    icon: 'question',
+                    showCancelButton: true,
+                    confirmButtonText: 'Ya, Aktifkan',
+                    cancelButtonText: 'Nanti Saja',
+                    confirmButtonColor: '#4a3728',
+                    cancelButtonColor: '#9ca3af',
+                    reverseButtons: true,
+                });
+                confirmed = Boolean(result.isConfirmed);
+            } else {
+                confirmed = window.confirm('Aktifkan notifikasi otomatis untuk perubahan proses pesanan dan catatan kurir?');
+            }
+
+            if (!confirmed) return;
+
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> <span class="hidden sm:inline">Mengaktifkan...</span>';
+            try {
+                const perm = await Notification.requestPermission();
+                if (perm !== 'granted') {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="fa-solid fa-bell"></i> <span class="hidden sm:inline">Aktifkan Notifikasi</span>';
+                    if (perm === 'denied') btn.classList.add('hidden');
+                    return;
+                }
+                const reg = await navigator.serviceWorker.register('/sw-order-push.js');
+                await navigator.serviceWorker.ready;
+                let sub = await reg.pushManager.getSubscription();
+                if (!sub) {
+                    sub = await reg.pushManager.subscribe({
+                        userVisibleOnly: true,
+                        applicationServerKey: urlBase64ToUint8Array(vapidKey),
+                    });
+                }
+                const subJson = sub.toJSON();
+                const res = await fetch(subscribeUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken,
+                    },
+                    body: JSON.stringify({
+                        endpoint: subJson.endpoint,
+                        keys: subJson.keys,
+                        contentEncoding: (PushManager.supportedContentEncodings && PushManager.supportedContentEncodings[0]) || 'aes128gcm',
+                    }),
+                });
+                if (!res.ok) throw new Error('Gagal mendaftarkan notifikasi');
+                localStorage.setItem(pushStorageKey, '1');
+                isPushActive = true;
+                renderActivePushBtn();
+            } catch (err) {
+                console.warn('Web Push tracking error:', err);
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-bell"></i> <span class="hidden sm:inline">Aktifkan Notifikasi</span>';
+            }
+        });
+    })();
+</script>
+@endif
 @endif
 @endsection

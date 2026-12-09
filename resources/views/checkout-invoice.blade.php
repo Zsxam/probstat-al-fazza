@@ -62,12 +62,12 @@
                 <span class="bg-badge-purple text-white py-0.5 px-2 rounded text-xs font-bold">Custom Cake</span>
             </div>
             @elseif($transaksi->order_type == 'online')
-            <div class="flex justify-between border-b border-dashed border-border-medium pb-2 mb-2">
-                <span class="text-text-light">Jenis Pesanan</span>
-                <div>
-                    <span class="bg-badge-blue text-white py-0.5 px-2 rounded text-xs font-bold">Web (Online)</span>
+            <div class="flex justify-between items-start gap-3 border-b border-dashed border-border-medium pb-2 mb-2">
+                <span class="text-text-light shrink-0">Jenis Pesanan</span>
+                <div class="flex flex-wrap justify-end gap-1.5">
+                    <span class="bg-badge-blue text-white py-0.5 px-2 rounded text-xs font-bold inline-flex items-center whitespace-nowrap">Web (Online)</span>
                     @if($transaksi->is_sameday)
-                        <span class="bg-orange-500 text-white py-0.5 px-2 rounded text-xs font-bold ml-1"><i class="fa-solid fa-bolt"></i> Same-Day</span>
+                        <span class="bg-orange-500 text-white py-0.5 px-2 rounded text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap"><i class="fa-solid fa-bolt"></i> Same-Day</span>
                     @endif
                 </div>
             </div>
@@ -143,10 +143,71 @@
     <script src="https://app{{ config('midtrans.is_production') ? '' : '.sandbox' }}.midtrans.com/snap/snap.js" data-client-key="{{ config('midtrans.client_key') }}"></script>
     
     <script>
+        function playPaymentSuccessSound() {
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                const ctx = new AudioCtx();
+                if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+                const now = ctx.currentTime + 0.02;
+                const compressor = ctx.createDynamicsCompressor();
+                compressor.threshold.setValueAtTime(-18, now);
+                compressor.knee.setValueAtTime(6, now);
+                compressor.ratio.setValueAtTime(12, now);
+                compressor.attack.setValueAtTime(0.003, now);
+                compressor.release.setValueAtTime(0.15, now);
+
+                const masterGain = ctx.createGain();
+                masterGain.gain.setValueAtTime(1.6, now);
+                compressor.connect(masterGain);
+                masterGain.connect(ctx.destination);
+
+                const notes = [
+                    { freq: 1046.50, delay: 0.00, dur: 0.28 },
+                    { freq: 1318.51, delay: 0.12, dur: 0.28 },
+                    { freq: 1567.98, delay: 0.24, dur: 0.36 },
+                    { freq: 2093.00, delay: 0.36, dur: 0.55 },
+                    { freq: 1567.98, delay: 0.68, dur: 0.28 },
+                    { freq: 2093.00, delay: 0.80, dur: 0.65 }
+                ];
+
+                notes.forEach((n) => {
+                    const startAt = now + n.delay;
+                    const osc1 = ctx.createOscillator();
+                    const gain1 = ctx.createGain();
+                    osc1.type = 'sawtooth';
+                    osc1.frequency.setValueAtTime(n.freq, startAt);
+                    gain1.gain.setValueAtTime(0.001, startAt);
+                    gain1.gain.linearRampToValueAtTime(0.65, startAt + 0.01);
+                    gain1.gain.exponentialRampToValueAtTime(0.001, startAt + n.dur);
+                    osc1.connect(gain1);
+                    gain1.connect(compressor);
+                    osc1.start(startAt);
+                    osc1.stop(startAt + n.dur + 0.02);
+
+                    const osc2 = ctx.createOscillator();
+                    const gain2 = ctx.createGain();
+                    osc2.type = 'triangle';
+                    osc2.frequency.setValueAtTime(n.freq, startAt);
+                    gain2.gain.setValueAtTime(0.001, startAt);
+                    gain2.gain.linearRampToValueAtTime(1.0, startAt + 0.01);
+                    gain2.gain.exponentialRampToValueAtTime(0.001, startAt + n.dur);
+                    osc2.connect(gain2);
+                    gain2.connect(compressor);
+                    osc2.start(startAt);
+                    osc2.stop(startAt + n.dur + 0.02);
+                });
+            } catch (_) {}
+        }
+
         function bukaMidtransUlang(token) {
             window.snap.pay(token, {
                 onSuccess: function(result) {
-                    location.reload(); // Refresh halaman agar UI berubah jadi HIJAU/LUNAS
+                    playPaymentSuccessSound();
+                    try { navigator.vibrate?.([150, 80, 150]); } catch (_) {}
+                    setTimeout(function() {
+                        location.reload(); // Refresh halaman agar UI berubah jadi HIJAU/LUNAS
+                    }, 1500);
                 },
                 onPending: function(result) {
                     location.reload();
@@ -159,6 +220,29 @@
                 }
             });
         }
+
+        (function () {
+            const checkUrl = @json(route('api.tracking.status', ['invoice' => $transaksi->invoice_number]));
+            let isChecking = false;
+            const timer = setInterval(async () => {
+                if (isChecking) return;
+                isChecking = true;
+                try {
+                    const res = await fetch(checkUrl, { headers: { 'Accept': 'application/json' } });
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (data.payment_status === 'success') {
+                            clearInterval(timer);
+                            playPaymentSuccessSound();
+                            try { navigator.vibrate?.([150, 80, 150]); } catch (_) {}
+                            setTimeout(() => location.reload(), 1500);
+                        }
+                    }
+                } catch (_) {} finally {
+                    isChecking = false;
+                }
+            }, 2000);
+        })();
     </script>
 @endif
 @php

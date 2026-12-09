@@ -121,7 +121,7 @@ class DashboardController extends Controller
 
         if (!empty($validated['order_status']) && $validated['order_status'] !== $oldStatus) {
             $title = match ($validated['order_status']) {
-                'dikirim' => ($transaction->is_sameday ? 'Kurir Same-Day Berangkat Mengantar' : 'Kurir Berangkat Mengantar'),
+                'dikirim' => 'Kurir Berangkat Mengantar',
                 'selesai' => 'Pesanan Telah Diterima Pelanggan',
                 default => 'Pembaruan Status Pengantaran',
             };
@@ -138,6 +138,13 @@ class DashboardController extends Controller
                 'description' => $desc,
             ]);
 
+            app(\App\Services\WebPushService::class)->notifyTrackingUpdate(
+                $transaction,
+                $title,
+                $desc,
+                $validated['order_status']
+            );
+
             if ($transaction->customer_email) {
                 try {
                     \Illuminate\Support\Facades\Mail::to($transaction->customer_email)->send(new \App\Mail\OrderStatusUpdated($transaction));
@@ -152,6 +159,13 @@ class DashboardController extends Controller
                 'title' => 'Catatan Kurir (' . $user->name . ')',
                 'description' => $validated['log_note'],
             ]);
+
+            app(\App\Services\WebPushService::class)->notifyTrackingUpdate(
+                $transaction,
+                'Catatan Kurir (' . $user->name . ')',
+                $validated['log_note'],
+                'note-' . time()
+            );
         }
 
         return response()->json([
@@ -201,6 +215,13 @@ class DashboardController extends Controller
                 'title' => 'Pesanan Telah Diterima Pelanggan',
                 'description' => "Pesanan telah diserahkan oleh kurir {$user->name}. Terima kasih!",
             ]);
+
+            app(\App\Services\WebPushService::class)->notifyTrackingUpdate(
+                $transaction,
+                'Pesanan Telah Diterima Pelanggan',
+                "Pesanan telah diserahkan oleh kurir {$user->name}. Yuk beri rating & ulasan!",
+                'selesai'
+            );
 
             if ($transaction->customer_email) {
                 try {

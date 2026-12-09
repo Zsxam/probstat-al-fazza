@@ -152,8 +152,8 @@ class OrderController extends Controller
         OrderStatusLog::create([
             'transaction_id' => $transaction->id,
             'status' => $transaction->order_status,
-            'title' => "Kurir Ditugaskan ({$courier->name} • {$vehicleLabel})",
-            'description' => "Pesanan telah ditugaskan kepada kurir internal {$courier->name} ({$vehicleLabel}) dan menunggu kurir berangkat dari toko.",
+            'title' => "Kurir Ditugaskan ({$courier->name})",
+            'description' => "Pesanan telah ditugaskan kepada kurir internal {$courier->name} dan menunggu kurir berangkat dari toko.",
         ]);
 
         return redirect()->route('admin.pesanan.index')->with('success', "Kurir {$courier->name} berhasil ditugaskan untuk invoice {$transaction->invoice_number}! Status tetap Diproses hingga kurir mulai mengantar.");
@@ -187,6 +187,13 @@ class OrderController extends Controller
             'title' => 'Paket Diserahkan ke Ekspedisi (' . $expeditionService . ')',
             'description' => 'Nomor Resi: ' . $resi . '. Paket sedang dikirim ke alamat luar kota Anda.',
         ]);
+
+        app(\App\Services\WebPushService::class)->notifyTrackingUpdate(
+            $transaction,
+            'Paket Diserahkan ke Ekspedisi',
+            'Resi ' . $resi . ' (' . $expeditionService . ').',
+            'dikirim'
+        );
 
         if ($transaction->customer_email) {
             try {
@@ -248,6 +255,13 @@ class OrderController extends Controller
             'title' => $title,
             'description' => $description,
         ]);
+
+        app(\App\Services\WebPushService::class)->notifyTrackingUpdate(
+            $transaction,
+            $title,
+            $description,
+            $newStatus
+        );
 
         if ($transaction->customer_email) {
             try {
@@ -410,7 +424,7 @@ class OrderController extends Controller
             'baru' => ['Pesanan Diterima', 'Pesanan telah masuk dan menunggu antrean dapur.'],
             'diproses' => ['Sedang Dipanggang & Dikemas', 'Pesanan Anda sedang dibuat/dikemas segar oleh tim Al-Fazza Bakery.'],
             'dikirim' => [
-                $transaction->is_sameday ? 'Kurir Same-Day Dalam Perjalanan' : 'Kurir Dalam Perjalanan',
+                'Kurir Dalam Perjalanan',
                 'Kurir (' . ($transaction->courier_name ?? 'Kurir Al-Fazza') . ') sedang mengantar pesanan menuju alamat Anda.'
             ],
             'selesai' => ['Pesanan Telah Diterima', 'Pesanan telah sampai dan diterima oleh pelanggan. Terima kasih!'],

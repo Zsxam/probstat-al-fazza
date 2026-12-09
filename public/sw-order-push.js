@@ -33,7 +33,8 @@ self.addEventListener('push', (event) => {
         badge: new URL(payload.badge || '/assets/img/logo.png', self.location.origin).href,
         tag: payload.tag || 'alfazza-order-update',
         renotify: true,
-        vibrate: [120, 60, 120],
+        silent: false,
+        vibrate: [200, 100, 200],
         data: {
             url: targetUrl
         }

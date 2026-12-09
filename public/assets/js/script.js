@@ -1054,13 +1054,74 @@ function payNow() {
             hideLoader();
             window.snap.pay(data.snap_token, {
                 onSuccess: function(result) {
-                    // Hapus keranjang belanja karena sudah lunas
+                    // Hapus keranjang belanja & draft form karena sudah lunas
                     localStorage.removeItem('alfazza_cart'); 
+                    localStorage.removeItem('alfazza_checkout_form_draft');
                     cart = []; 
                     updateCartUI(); 
 
-                    // ALAHKAN KE HALAMAN SUKSES CODASHOP (Membawa data invoice dari backend)
-                    window.location.href = "/checkout/invoice/" + data.invoice + "?token=" + data.token;
+                    // Putar suara notifikasi pembayaran berhasil identik dengan pesanan QR (lantang & jernih)
+                    try {
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        if (AudioCtx) {
+                            const ctx = new AudioCtx();
+                            if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+                            const now = ctx.currentTime + 0.02;
+                            const compressor = ctx.createDynamicsCompressor();
+                            compressor.threshold.setValueAtTime(-18, now);
+                            compressor.knee.setValueAtTime(6, now);
+                            compressor.ratio.setValueAtTime(12, now);
+                            compressor.attack.setValueAtTime(0.003, now);
+                            compressor.release.setValueAtTime(0.15, now);
+
+                            const masterGain = ctx.createGain();
+                            masterGain.gain.setValueAtTime(1.6, now);
+                            compressor.connect(masterGain);
+                            masterGain.connect(ctx.destination);
+
+                            const notes = [
+                                { freq: 1046.50, delay: 0.00, dur: 0.28 },
+                                { freq: 1318.51, delay: 0.12, dur: 0.28 },
+                                { freq: 1567.98, delay: 0.24, dur: 0.36 },
+                                { freq: 2093.00, delay: 0.36, dur: 0.55 },
+                                { freq: 1567.98, delay: 0.68, dur: 0.28 },
+                                { freq: 2093.00, delay: 0.80, dur: 0.65 }
+                            ];
+
+                            notes.forEach((n) => {
+                                const startAt = now + n.delay;
+                                const osc1 = ctx.createOscillator();
+                                const gain1 = ctx.createGain();
+                                osc1.type = 'sawtooth';
+                                osc1.frequency.setValueAtTime(n.freq, startAt);
+                                gain1.gain.setValueAtTime(0.001, startAt);
+                                gain1.gain.linearRampToValueAtTime(0.65, startAt + 0.01);
+                                gain1.gain.exponentialRampToValueAtTime(0.001, startAt + n.dur);
+                                osc1.connect(gain1);
+                                gain1.connect(compressor);
+                                osc1.start(startAt);
+                                osc1.stop(startAt + n.dur + 0.02);
+
+                                const osc2 = ctx.createOscillator();
+                                const gain2 = ctx.createGain();
+                                osc2.type = 'triangle';
+                                osc2.frequency.setValueAtTime(n.freq, startAt);
+                                gain2.gain.setValueAtTime(0.001, startAt);
+                                gain2.gain.linearRampToValueAtTime(1.0, startAt + 0.01);
+                                gain2.gain.exponentialRampToValueAtTime(0.001, startAt + n.dur);
+                                osc2.connect(gain2);
+                                gain2.connect(compressor);
+                                osc2.start(startAt);
+                                osc2.stop(startAt + n.dur + 0.02);
+                            });
+                        }
+                        navigator.vibrate?.([150, 80, 150]);
+                    } catch (_) {}
+
+                    // Alihkan ke halaman invoice setelah suara pembayaran berhasil terdengar tuntas
+                    setTimeout(function() {
+                        window.location.href = "/checkout/invoice/" + data.invoice + "?token=" + data.token;
+                    }, 1500);
                 },
                 onPending: function(result) {
                     localStorage.removeItem('alfazza_cart'); 

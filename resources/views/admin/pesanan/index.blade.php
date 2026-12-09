@@ -249,41 +249,41 @@
                                                 $isLargeCake = $p->order_type === 'custom-order' && preg_match('/\b(24|30)\s*cm/i', (string) $p->custom_details);
                                                 $recommendCar = $isLargeCake || $totalQtyOrder >= 20;
                                             @endphp
-                                            <form action="{{ route('admin.pesanan.assignCourier', $p->id) }}" method="POST" class="mt-2 p-2 bg-amber-50 border border-amber-200 rounded-lg space-y-1.5">
+                                            <form action="{{ route('admin.pesanan.assignCourier', $p->id) }}" method="POST" class="mt-2.5 p-3 bg-[#fbf7f2] border border-border-cream rounded-xl space-y-2 shadow-2xs">
                                                 @csrf
                                                 @method('PUT')
-                                                <div class="text-[11px] font-bold text-dark-brown flex items-center justify-between gap-1">
-                                                    <span><i class="fa-solid fa-motorcycle"></i> Tugaskan Kurir</span>
+                                                <div class="text-[11px] font-bold text-dark-brown flex items-center justify-between gap-1.5">
+                                                    <span class="inline-flex items-center gap-1.5"><i class="fa-solid fa-motorcycle text-primary-brown"></i> Tugaskan Kurir</span>
                                                     @if($recommendCar)
-                                                        <span class="bg-indigo-100 text-indigo-800 px-1.5 py-0.5 rounded text-[10px]"><i class="fa-solid fa-car-side"></i> Saran: Mobil</span>
+                                                        <span class="bg-bg-cream text-primary-brown border border-border-cream px-2 py-0.5 rounded-full text-[10px] font-semibold"><i class="fa-solid fa-car-side"></i> Saran: Mobil</span>
                                                     @endif
                                                 </div>
-                                                <select name="courier_id" required class="w-full p-1 text-xs border border-border-medium rounded bg-white">
+                                                <select name="courier_id" required class="w-full py-2 px-2.5 text-xs border border-border-medium rounded-lg bg-white text-dark-brown outline-none focus:border-primary-brown transition">
                                                     <option value="">-- Pilih Kurir --</option>
                                                     @foreach($activeCouriers as $kurir)
                                                         <option value="{{ $kurir->id }}">{{ $kurir->name }} ({{ ($kurir->vehicle_type ?? 'motor') === 'mobil' ? 'Mobil' : 'Motor' }})</option>
                                                     @endforeach
                                                 </select>
-                                                <button type="submit" class="w-full bg-primary-brown hover:bg-dark-brown text-white py-1 px-2 rounded text-xs font-bold border-none cursor-pointer transition">
+                                                <button type="submit" class="w-full bg-[#4a3728] hover:bg-[#3a2a1e] text-white py-2 px-3 rounded-lg text-xs font-bold border-none cursor-pointer transition inline-flex items-center justify-center gap-1.5 shadow-2xs">
                                                     <i class="fa-solid fa-user-check"></i> Tugaskan Kurir
                                                 </button>
                                             </form>
                                         @else
-                                            <a href="{{ route('admin.kurir.create') }}" class="mt-2 block text-center text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded p-1.5 font-semibold no-underline hover:bg-amber-100">
-                                                <i class="fa-solid fa-user-plus"></i> Tambah Kurir Dahulu
+                                            <a href="{{ route('admin.kurir.create') }}" class="mt-2.5 block text-center text-[11px] text-dark-brown bg-[#fbf7f2] border border-border-cream rounded-xl p-2.5 font-semibold no-underline hover:bg-bg-cream transition">
+                                                <i class="fa-solid fa-user-plus text-primary-brown"></i> Tambah Kurir Dahulu
                                             </a>
                                         @endif
                                     @else
-                                        <div class="mt-2 text-xs text-dark-brown bg-amber-50 border border-amber-200 rounded-lg p-2 text-center font-semibold">
-                                            <i class="fa-solid fa-motorcycle"></i> Kurir: {{ $p->courier->name ?? 'Sudah Ditugaskan' }}
+                                        <div class="mt-2.5 text-xs text-dark-brown bg-[#fbf7f2] border border-border-cream rounded-xl p-2.5 text-center font-semibold">
+                                            <i class="fa-solid fa-motorcycle text-primary-brown"></i> Kurir: {{ $p->courier->name ?? 'Sudah Ditugaskan' }}
                                             @if($p->order_status === 'diproses')
-                                                <div class="text-[10px] font-normal text-amber-800 mt-0.5">Menunggu kurir mulai mengantar</div>
+                                                <div class="text-[10px] font-normal text-text-muted mt-0.5">Menunggu kurir mulai mengantar</div>
                                             @endif
                                         </div>
                                     @endif
                                 @endif
 
-                                <a href="{{ route('admin.pesanan.courier', $p->id) }}" class="mt-2 w-full bg-btn-navy hover:bg-btn-navy-hover text-white py-1.5 px-2.5 rounded text-xs font-bold inline-flex items-center justify-center gap-1.5 transition no-underline">
+                                <a href="{{ route('admin.pesanan.courier', $p->id) }}" class="mt-2.5 w-full bg-btn-navy hover:bg-btn-navy-hover text-white py-2 px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition no-underline shadow-2xs">
                                     <i class="fa-solid fa-map-location-dot"></i> Pantau Live GPS
                                 </a>
                             @endif

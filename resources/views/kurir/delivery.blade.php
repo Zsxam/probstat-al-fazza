@@ -10,30 +10,33 @@
     $isCar = $vehicleType === 'mobil';
 @endphp
 
-<div class="mb-5 flex flex-wrap justify-between items-center gap-3">
-    <div>
-        <a href="{{ route('kurir.dashboard') }}" class="text-primary-brown font-bold text-xs hover:underline inline-flex items-center gap-1 mb-1">
-            <i class="fa-solid fa-arrow-left"></i> Kembali ke Tugas Saya
-        </a>
-        <h1 class="text-xl md:text-2xl font-extrabold text-dark-brown m-0 flex flex-wrap items-center gap-2">
-            <span>Pengantaran {{ $transaction->invoice_number }}</span>
-            <span class="text-xs px-2.5 py-0.5 rounded-full {{ $isCar ? 'bg-indigo-100 text-indigo-800' : 'bg-amber-100 text-amber-800' }}">
-                <i class="fa-solid {{ $isCar ? 'fa-car-side' : 'fa-motorcycle' }}"></i> {{ $isCar ? 'Kurir Mobil' : 'Kurir Motor' }}
+<div class="mb-3 sm:mb-4">
+    <a href="{{ route('kurir.dashboard') }}" class="inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-primary-brown hover:text-dark-brown no-underline bg-white px-3.5 py-2 rounded-xl border border-border-cream shadow-xs transition">
+        <i class="fa-solid fa-arrow-left"></i> Kembali ke Tugas Saya
+    </a>
+</div>
+
+<div class="mb-4 sm:mb-5 bg-white rounded-2xl p-4 sm:p-5 border border-border-cream shadow-[0_4px_18px_rgba(74,55,40,0.05)] flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+    <div class="min-w-0">
+        <div class="flex flex-wrap items-center gap-2 mb-1">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-text-light">Pengantaran</span>
+            <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-bg-cream text-dark-brown border border-border-cream inline-flex items-center gap-1 whitespace-nowrap">
+                <i class="fa-solid {{ $isCar ? 'fa-car-side' : 'fa-motorcycle' }} text-primary-brown"></i> {{ $isCar ? 'Kurir Mobil' : 'Kurir Motor' }}
             </span>
             @if($transaction->is_sameday)
-                <span class="bg-orange-100 text-orange-700 text-xs px-2 py-0.5 rounded-full"><i class="fa-solid fa-bolt"></i> SAME-DAY</span>
+                <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-bg-cream text-primary-brown border border-border-cream inline-flex items-center gap-1 whitespace-nowrap">
+                    <i class="fa-solid fa-bolt"></i> Same-Day
+                </span>
             @endif
+        </div>
+        <h1 class="text-lg sm:text-2xl font-extrabold text-dark-brown font-mono tracking-tight m-0 truncate">
+            {{ $transaction->invoice_number }}
         </h1>
     </div>
 
-    <div class="flex flex-wrap gap-2">
-        <a href="https://www.google.com/maps/dir/?api=1&destination={{ $defaultDest['lat'] }},{{ $defaultDest['lng'] }}&travelmode={{ $isCar ? 'driving' : 'two-wheeler' }}" target="_blank" class="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg text-xs font-bold transition inline-flex items-center gap-1.5 no-underline">
-            <i class="fa-solid fa-diamond-turn-right"></i> Buka Google Maps ({{ $isCar ? 'Mobil' : 'Motor' }})
-        </a>
-        <a href="{{ route('tracking.index', ['invoice' => $transaction->invoice_number]) }}" target="_blank" class="bg-white border border-border-medium text-dark-brown px-3.5 py-2 rounded-lg text-xs font-bold transition inline-flex items-center gap-1.5">
-            <i class="fa-solid fa-eye"></i> Tampilan Pelanggan
-        </a>
-    </div>
+    <a href="https://www.google.com/maps/dir/?api=1&destination={{ $defaultDest['lat'] }},{{ $defaultDest['lng'] }}&travelmode={{ $isCar ? 'driving' : 'two-wheeler' }}" target="_blank" class="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition inline-flex items-center justify-center gap-2 no-underline shadow-xs whitespace-nowrap shrink-0">
+        <i class="fa-solid fa-diamond-turn-right"></i> Buka Google Maps ({{ $isCar ? 'Mobil' : 'Motor' }})
+    </a>
 </div>
 
 <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-5 items-start">

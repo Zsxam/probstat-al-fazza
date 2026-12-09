@@ -37,8 +37,95 @@ class TrackingController extends Controller
         ];
 
         $trackingPayload = $transaction ? $this->formatTrackingPayload($transaction) : null;
+        $existingReviews = $transaction
+            ? \App\Models\Review::where('transaction_id', $transaction->id)->get()->keyBy('product_id')
+            : collect();
+        $vapidPublicKey = app(\App\Services\WebPushService::class)->getPublicKey();
 
-        return view('tracking.index', compact('query', 'transaction', 'notFound', 'storeCoords', 'trackingPayload'));
+        return view('tracking.index', compact('query', 'transaction', 'notFound', 'storeCoords', 'trackingPayload', 'existingReviews', 'vapidPublicKey'));
+    }
+
+    public function storeReview(Request $request, string $invoice)
+    {
+        $transaction = Transaction::with('details')->where('invoice_number', $invoice)->firstOrFail();
+
+        if ($transaction->order_status !== 'selesai') {
+            return redirect()->route('tracking.index', ['invoice' => $transaction->invoice_number])
+                ->with('error', 'Ulasan hanya dapat diberikan setelah pesanan selesai.');
+        }
+
+        $validated = $request->validate([
+            'product_ratings' => 'nullable|array',
+            'product_ratings.*' => 'nullable|integer|min:1|max:5',
+            'product_comments' => 'nullable|array',
+            'product_comments.*' => 'nullable|string|max:1000',
+            'courier_rating' => 'nullable|integer|min:1|max:5',
+            'courier_review' => 'nullable|string|max:1000',
+        ]);
+
+        $savedAny = false;
+        $validProductIds = $transaction->details->pluck('product_id')->unique()->all();
+
+        foreach (($validated['product_ratings'] ?? []) as $productId => $rating) {
+            $pid = (int) $productId;
+            if (!$rating || !in_array($pid, $validProductIds, true)) {
+                continue;
+            }
+
+            $alreadyReviewed = \App\Models\Review::where('transaction_id', $transaction->id)
+                ->where('product_id', $pid)
+                ->exists();
+
+            if (!$alreadyReviewed) {
+                \App\Models\Review::create([
+                    'transaction_id' => $transaction->id,
+                    'product_id' => $pid,
+                    'rating' => (int) $rating,
+                    'comment' => trim((string) ($validated['product_comments'][$productId] ?? '')) ?: null,
+                ]);
+
+                $avg = \App\Models\Review::where('product_id', $pid)->avg('rating');
+                \App\Models\Product::where('id', $pid)->update(['rating' => round((float) $avg, 1)]);
+                $savedAny = true;
+            }
+        }
+
+        if (!empty($validated['courier_rating']) && $transaction->courier_rating === null) {
+            $transaction->update([
+                'courier_rating' => (int) $validated['courier_rating'],
+                'courier_review' => trim((string) ($validated['courier_review'] ?? '')) ?: null,
+            ]);
+            $savedAny = true;
+        }
+
+        $message = $savedAny
+            ? 'Terima kasih! Pesanan selesai dan ulasan Anda berhasil disimpan.'
+            : 'Terima kasih telah berbelanja di Al-Fazza Bakery!';
+
+        return redirect('/')->with('success', $message);
+    }
+
+    public function storePushSubscription(Request $request, string $invoice, \App\Services\WebPushService $webPushService)
+    {
+        $transaction = Transaction::where('invoice_number', $invoice)->firstOrFail();
+
+        if (!$webPushService->isConfigured()) {
+            return response()->json(['success' => false, 'message' => 'Web Push belum dikonfigurasi.'], 503);
+        }
+
+        $validated = $request->validate([
+            'endpoint' => 'required|url|max:2048',
+            'keys.p256dh' => 'required|string|max:512',
+            'keys.auth' => 'required|string|max:256',
+            'contentEncoding' => 'nullable|string|max:32',
+        ]);
+
+        $webPushService->saveSubscriptionForOrder($transaction, $validated);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Notifikasi perjalanan pesanan aktif.',
+        ]);
     }
 
     public function show($invoice)
@@ -55,6 +142,10 @@ class TrackingController extends Controller
                 'found' => false,
                 'message' => 'Pesanan dengan nomor tersebut tidak ditemukan.',
             ], 404);
+        }
+
+        if ($transaction->payment_status === 'pending' && !empty($transaction->snap_token)) {
+            $transaction = app(\App\Services\CheckoutService::class)->syncMidtransStatus($transaction);
         }
 
         return response()->json($this->formatTrackingPayload($transaction));

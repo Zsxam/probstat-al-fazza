@@ -181,4 +181,82 @@ class WebPushService
             ]);
         }
     }
+
+    /**
+     * Kirim notifikasi Web Push untuk setiap pembaruan Riwayat Perjalanan Pesanan (online / kurir).
+     */
+    public function notifyTrackingUpdate(Transaction $transaction, string $title, string $body, string $status = 'update'): void
+    {
+        try {
+            if (!$this->isConfigured()) {
+                return;
+            }
+
+            $subscriptions = OrderPushSubscription::where('transaction_id', $transaction->id)->get();
+            if ($subscriptions->isEmpty()) {
+                return;
+            }
+
+            $relativeTrackUrl = route('tracking.index', [
+                'invoice' => $transaction->invoice_number,
+            ], false);
+
+            $payload = json_encode([
+                'title' => 'AL-FAZZA • ' . $title,
+                'body' => $body,
+                'icon' => '/assets/img/logo.png',
+                'badge' => '/assets/img/logo.png',
+                'tag' => 'alfazza-track-' . $transaction->invoice_number . '-' . $status,
+                'status' => $status,
+                'url' => $relativeTrackUrl,
+            ], JSON_UNESCAPED_UNICODE);
+
+            if ($payload === false) {
+                return;
+            }
+
+            $subject = trim((string) config('services.webpush.subject', 'mailto:admin@alfazzabakery.com'));
+            if ($subject === '') {
+                $subject = 'mailto:admin@alfazzabakery.com';
+            }
+
+            $auth = [
+                'VAPID' => [
+                    'subject' => $subject,
+                    'publicKey' => $this->getPublicKey(),
+                    'privateKey' => trim((string) config('services.webpush.private_key', '')),
+                ],
+            ];
+
+            $clientOptions = app()->environment('local') ? ['verify' => false] : [];
+            $httpClient = $this->httpClient ?? new GuzzleClient($clientOptions);
+            $webPush = new WebPush($auth, ['TTL' => 300], 10, $clientOptions, $httpClient);
+            $webPush->setReuseVAPIDHeaders(true);
+
+            $subMap = [];
+            foreach ($subscriptions as $sub) {
+                $subMap[$sub->endpoint] = $sub;
+                $webPush->queueNotification(
+                    Subscription::create([
+                        'endpoint' => $sub->endpoint,
+                        'publicKey' => $sub->public_key,
+                        'authToken' => $sub->auth_token,
+                        'contentEncoding' => $sub->content_encoding ?: 'aes128gcm',
+                    ]),
+                    $payload
+                );
+            }
+
+            foreach ($webPush->flush() as $report) {
+                if ($report->isSubscriptionExpired()) {
+                    $expiredEndpoint = $report->getEndpoint();
+                    if (isset($subMap[$expiredEndpoint])) {
+                        $subMap[$expiredEndpoint]->delete();
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning('WebPush tracking exception: ' . $e->getMessage());
+        }
+    }
 }

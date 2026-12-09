@@ -31,6 +31,8 @@ Route::get('/detail/{id}', [ProductController::class, 'detail']);
 // RUTE TRACKING PESANAN LIVE (PUBLIC + SAME-DAY MAP)
 Route::get('/lacak', [TrackingController::class, 'index'])->name('tracking.index');
 Route::get('/lacak/{invoice}', [TrackingController::class, 'show'])->name('tracking.show');
+Route::post('/lacak/{invoice}/ulasan', [TrackingController::class, 'storeReview'])->name('tracking.review.store');
+Route::post('/lacak/{invoice}/push-subscribe', [TrackingController::class, 'storePushSubscription'])->name('tracking.push.subscribe')->middleware('throttle:30,1');
 Route::get('/api/tracking/{invoice}', [TrackingController::class, 'apiStatus'])->name('api.tracking.status');
 
 // RUTE GUEST (Belum login)

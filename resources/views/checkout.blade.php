@@ -209,9 +209,12 @@
                 <div class="text-right text-xs text-gray-400 px-5 pb-3"><span id="catatan-count">0</span>/200 karakter</div>
             </div>
 
-            <button type="button" class="w-full bg-btn-navy text-white p-4 border-none rounded-lg text-lg font-bold cursor-pointer transition-colors duration-300 hover:bg-btn-navy-hover flex justify-center items-center gap-2.5 shadow-[0_4px_6px_rgba(0,0,0,0.1)] mt-5" onclick="payNow()">
-                <i class="fa-solid fa-credit-card"></i> PESAN & BAYAR SEKARANG
+            <button type="button" class="w-full bg-btn-navy text-white p-4 border-none rounded-xl text-base sm:text-lg font-bold cursor-pointer transition-colors duration-300 hover:bg-btn-navy-hover flex justify-center items-center gap-2.5 shadow-[0_4px_6px_rgba(0,0,0,0.1)] mt-5" onclick="payNow()">
+                <i class="fa-solid fa-credit-card"></i> PESAN &amp; BAYAR SEKARANG
             </button>
+            <a href="/" class="w-full mt-3 py-3 px-4 rounded-xl text-sm font-bold text-text-muted hover:text-dark-brown bg-white hover:bg-bg-cream border border-border-medium transition flex items-center justify-center no-underline">
+                Batal &amp; Kembali ke Beranda
+            </a>
         </div>
     </div>
 
@@ -219,6 +222,50 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://app{{ config('midtrans.is_production') ? '' : '.sandbox' }}.midtrans.com/snap/snap.js" data-client-key="{{ config('midtrans.client_key') }}"></script>
     <script>
+        const CHECKOUT_FORM_DRAFT_KEY = 'alfazza_checkout_form_draft';
+        const CHECKOUT_DRAFT_FIELDS = ['nama', 'email', 'nohp', 'alamat', 'tanggal_kirim', 'catatan'];
+
+        function saveCheckoutFormDraft() {
+            try {
+                const payload = {};
+                CHECKOUT_DRAFT_FIELDS.forEach((id) => {
+                    const el = document.getElementById(id);
+                    if (el) payload[id] = el.value;
+                });
+                localStorage.setItem(CHECKOUT_FORM_DRAFT_KEY, JSON.stringify(payload));
+            } catch (_) {}
+        }
+
+        function restoreCheckoutFormDraft() {
+            try {
+                const raw = localStorage.getItem(CHECKOUT_FORM_DRAFT_KEY);
+                if (!raw) return;
+                const payload = JSON.parse(raw);
+                if (!payload || typeof payload !== 'object') return;
+                CHECKOUT_DRAFT_FIELDS.forEach((id) => {
+                    const el = document.getElementById(id);
+                    if (el && typeof payload[id] === 'string' && payload[id] !== '') {
+                        el.value = payload[id];
+                    }
+                });
+                if (typeof updateCharCount === 'function') {
+                    updateCharCount('nohp', 13);
+                    updateCharCount('catatan', 200);
+                }
+            } catch (_) {}
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            restoreCheckoutFormDraft();
+            CHECKOUT_DRAFT_FIELDS.forEach((id) => {
+                const el = document.getElementById(id);
+                if (el) {
+                    el.addEventListener('input', saveCheckoutFormDraft);
+                    el.addEventListener('change', saveCheckoutFormDraft);
+                }
+            });
+        });
+
         const STORE_POS = [-6.9484908, 107.7289165];
         const SHIPPING_QUOTE_URL = "{{ route('api.checkout.shipping-quote') }}";
         let checkoutMap = null;

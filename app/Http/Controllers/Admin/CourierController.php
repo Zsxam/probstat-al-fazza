@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -16,6 +17,16 @@ class CourierController extends Controller
             ->withCount([
                 'assignedDeliveries as active_deliveries_count' => fn ($q) => $q->whereIn('order_status', ['baru', 'diproses', 'dikirim']),
                 'assignedDeliveries as completed_deliveries_count' => fn ($q) => $q->where('order_status', 'selesai'),
+                'assignedDeliveries as rated_deliveries_count' => fn ($q) => $q->whereNotNull('courier_rating'),
+            ])
+            ->withAvg([
+                'assignedDeliveries as avg_courier_rating' => fn ($q) => $q->whereNotNull('courier_rating'),
+            ], 'courier_rating')
+            ->with([
+                'assignedDeliveries' => fn ($q) => $q
+                    ->whereNotNull('courier_rating')
+                    ->orderByDesc('updated_at')
+                    ->limit(25),
             ])
             ->orderBy('id', 'desc')
             ->get();

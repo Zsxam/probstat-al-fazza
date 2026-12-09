@@ -29,6 +29,8 @@ class Transaction extends Model
         'courier_name',
         'courier_phone',
         'courier_vehicle',
+        'courier_rating',
+        'courier_review',
         'courier_lat',
         'courier_lng',
         'destination_lat',
