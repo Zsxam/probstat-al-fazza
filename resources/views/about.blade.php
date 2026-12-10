@@ -101,7 +101,7 @@
                             Dosen Pengampu
                         </span>
                         <h3 class="text-base sm:text-lg md:text-xl font-extrabold text-dark-brown m-0 leading-snug break-words">
-                            Muh. Asriadi AM, S.Pd., M.Pd.
+                            Dr. Muh. Asriadi AM, S.Pd., M.Pd.
                         </h3>
                     </div>
                 </div>
